@@ -333,7 +333,7 @@ export function createRecitationView({
       ? REQUIRED_INTRO + "\n\n" + required.join("\n")
       : "";
     $("recitation-share-actual").value = actual.length
-      ? `تسميع اليوم: ${selected.getDate()}\\${selected.getMonth() + 1}\n` +
+      ? `تسميع اليوم: ${format(selected)}\n` +
         actual.join("\n")
       : "";
     $("recitation-export-drafts").hidden = !state.students.some((student) =>

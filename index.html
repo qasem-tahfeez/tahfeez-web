@@ -268,7 +268,7 @@
               >
                 <path d="M3 5h18v16H3ZM3 10h18M7 3v4m10-4v4" />
               </svg>
-              <span id="range"></span
+              <span id="range" dir="ltr"></span
               ><input
                 id="week-date"
                 aria-label="اختيار التاريخ"
@@ -397,7 +397,10 @@
           <button id="monthly-close" class="plain">إغلاق</button>
         </div>
         <label for="report-month">الشهر</label>
-        <input id="report-month" type="month" required />
+        <label class="month-picker" for="report-month">
+          <span id="report-month-display" dir="ltr"></span>
+          <input id="report-month" type="month" aria-label="الشهر" required />
+        </label>
         <p class="muted">
           نسبة الحضور = الحاضر ÷ مجموع أيام الحضور والغياب والعذر المسجّلة. نسبة النقاط تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب.
         </p>

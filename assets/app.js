@@ -41,12 +41,7 @@ const start = (d) => plus(d, -((d.getDay() + 1) % 7));
 const dayIndex = (d) => (d.getDay() + 1) % 7;
 const initial = () => new Date();
 let selected = initial();
-const format = (d) =>
-  new Intl.DateTimeFormat("ar-JO-u-nu-latn", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(d);
+const format = (d) => iso(d).split("-").reverse().join("\\");
 function error(message) {
   $("error").textContent = message;
   $("error").style.display = message ? "block" : "none";
@@ -239,15 +234,13 @@ function dailyScore(day, id) {
 }
 function scoreEditText(edit) {
   if (!edit) return "";
-  const time = new Intl.DateTimeFormat("ar-JO", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(edit.at));
+  const edited = new Date(edit.at);
+  const time = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" }).format(edited);
   return (
     (edit.kind === "clear" ? "ألغى التقييم: " : "آخر تعديل: ") +
     edit.by +
     " · " +
-    time
+    format(edited) + " " + time
   );
 }
 function attendanceControl(day, student, editable) {
@@ -448,6 +441,7 @@ function renderMonthlyReport() {
   messageDrafts.clear();
   $("monthly-editor").hidden = true;
   const month = $("report-month").value;
+  $("report-month-display").textContent = month ? month.split("-").reverse().join("\\") : "—";
   const rows = month ? monthlyRows(month) : [];
   $("monthly-body").innerHTML = rows.length
     ? `<div class="monthly-table" tabindex="0" aria-label="جدول التقرير الشهري"><table>
@@ -627,7 +621,7 @@ function openDayTools(batch) {
     const recorded = [...previous].filter(([, status]) => status);
     clear.disabled = !recorded.length;
     clear.onclick = async () => {
-      if (!confirm(`إزالة تسجيل الحضور لـ ${recorded.length} طالب في هذه الحلقة بتاريخ ${date}؟ تبقى النقاط والتسميع محفوظين.`)) return;
+      if (!confirm(`إزالة تسجيل الحضور لـ ${recorded.length} طالب في هذه الحلقة بتاريخ ${format(parse(date))}؟ تبقى النقاط والتسميع محفوظين.`)) return;
       const entries = recorded.map(([id, before]) => ({ id, before, after: "" }));
       if (await act({ action: "save_attendance_batch", date, entries })) dialog.close();
     };
@@ -1009,10 +1003,7 @@ function render() {
   $("pending-only").hidden = weekly || recitation || !dayOpen;
   $("pending-only").setAttribute("aria-pressed", pendingOnly);
   $("week-date").value = iso(selected);
-  $("range").textContent =
-    (s.getMonth() === end.getMonth() ? s.getDate() : format(s)) +
-    " – " +
-    format(end);
+  $("range").textContent = format(s) + " – " + format(end);
   $("todayTab").setAttribute("aria-pressed", !weekly && !recitation);
   $("weekTab").setAttribute("aria-pressed", weekly);
   $("recitationTab").setAttribute("aria-pressed", recitation);
@@ -1032,7 +1023,7 @@ function render() {
       ? emptyRecitation
         ? "التسميع لهذا الأسبوع"
         : "تسميع " + format(selected)
-      : DAYS[idx] +
+      : DAYS[idx] + " · " + format(selected) +
         (isRecitation ? " · تسميع" : "") +
         " · " +
         items.length +
