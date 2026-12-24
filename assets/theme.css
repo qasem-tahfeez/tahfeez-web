@@ -1,0 +1,208 @@
+.appearance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.appearance-option {
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.appearance-option:has(input:checked) {
+  color: var(--green);
+  background: var(--mint);
+  border-color: var(--green);
+}
+.appearance-option input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+/* Dark palette shared with Flutter. Light colors stay in styles.css. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --green: #ffcd73;
+  --gray: #c1d0bd;
+  --mint: #394e33;
+  --line: #5a7c6c;
+  --theme-bg: #102f27;
+  --theme-surface: #1a3d32;
+  --theme-panel: #20483a;
+  --theme-field: #193a30;
+  --theme-text: #fff8e5;
+  --theme-on-gold: #263218;
+  --theme-error: #ffb5a8;
+  --theme-error-bg: #4d2c27;
+}
+
+[data-theme="dark"] body {
+  background: var(--theme-bg);
+  color: var(--theme-text);
+}
+[data-theme="dark"] :is(button, input, textarea, select) {
+  background: var(--theme-field);
+  color: inherit;
+}
+[data-theme="dark"] :is(select, textarea) {
+  border-color: var(--line);
+}
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: var(--gray);
+}
+[data-theme="dark"] :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--green);
+}
+[data-theme="dark"] button:hover {
+  background: var(--theme-panel);
+}
+[data-theme="dark"] :is(.plain, .day:not(.active)) {
+  background: transparent;
+}
+[data-theme="dark"] .student-link {
+  color: var(--green);
+}
+[data-theme="dark"] :is(.primary, .active, .checked, .header-actions #download) {
+  background: var(--green);
+  color: var(--theme-on-gold);
+  border-color: var(--green);
+}
+[data-theme="dark"] :is(.primary, .active, .checked, .header-actions #download):hover {
+  background: #ffe1a4;
+}
+[data-theme="dark"] :is(.check:not(.checked), .recitation-form input, .homework-control) {
+  border-color: var(--line);
+}
+[data-theme="dark"] :is(header, .panel, .days, dialog, .login-card, .undo-banner) {
+  background: var(--theme-surface);
+  border-color: var(--line);
+}
+[data-theme="dark"] .brand svg path:first-child {
+  fill: var(--green);
+}
+[data-theme="dark"] header nav {
+  background: var(--theme-field);
+}
+[data-theme="dark"] header nav button:not([aria-pressed="true"]) {
+  background: transparent;
+  color: var(--gray);
+}
+[data-theme="dark"] header nav button:not([aria-pressed="true"]):hover {
+  background: var(--theme-panel);
+}
+[data-theme="dark"] header nav button[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+[data-theme="dark"] :is(header .brand, .header-actions) {
+  border-color: var(--line);
+}
+[data-theme="dark"] .hero {
+  background: linear-gradient(105deg, var(--theme-panel), #0a271f 75%);
+  color: var(--theme-text);
+}
+[data-theme="dark"] .hero .scene {
+  opacity: .38;
+}
+[data-theme="dark"] .hero :is(.date, .week button) {
+  background: #ffffff0d;
+  color: var(--theme-text);
+  border-color: var(--line);
+}
+[data-theme="dark"] .workspace-heading :is(select, .circle-bar > span) {
+  background: transparent;
+  color: var(--theme-text);
+}
+[data-theme="dark"] .workspace-heading select option {
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  color-scheme: dark;
+}
+[data-theme="dark"] :is(.tools, th, .history-day, .recitation-card, #weekly td:first-child) {
+  background: var(--theme-panel);
+  color: var(--theme-text);
+}
+[data-theme="dark"] :is(th, td, .recitation-card) {
+  border-color: var(--line);
+}
+[data-theme="dark"] :is(.day b, .avatar, .rank, .score, .recitation-remainder button) {
+  background: var(--mint);
+  color: var(--green);
+}
+[data-theme="dark"] .day.active b {
+  background: var(--theme-on-gold);
+  color: var(--green);
+}
+[data-theme="dark"] .progress {
+  background: var(--mint);
+}
+[data-theme="dark"] .progress i {
+  background: var(--green);
+}
+[data-theme="dark"] #login {
+  background: radial-gradient(ellipse at 80% 0%, var(--theme-panel), transparent 60%), var(--theme-bg);
+}
+[data-theme="dark"] :is(#error, .destructive-confirmation #confirmation-accept) {
+  background: var(--theme-error-bg);
+  border-color: var(--theme-error);
+  color: var(--theme-error);
+}
+[data-theme="dark"] :is(.danger, .edit-summary, #logout:hover) {
+  color: var(--theme-error);
+}
+[data-theme="dark"] #logout:hover {
+  background: var(--theme-error-bg);
+}
+[data-theme="dark"] :is(.absence-alert, .repeated-homework, #batch-day-closed) {
+  background: var(--mint);
+  border-color: var(--green);
+  color: var(--green);
+}
+[data-theme="dark"] #batch-day-closed:hover {
+  background: #445d39;
+}
+[data-theme="dark"] :is(.attendance-select, .recitation-form input, .homework-control) {
+  background: var(--theme-field);
+  color: var(--theme-text);
+}
+
+@media (min-width: 1120px) {
+  [data-theme="dark"] #app > header {
+    background: linear-gradient(165deg, var(--theme-panel), var(--theme-surface) 55%, var(--theme-bg));
+  }
+}
+@media (hover: hover) and (min-width: 851px) {
+  [data-theme="dark"] #daily tbody tr:is(:hover, :focus-within) {
+    background: var(--theme-panel);
+  }
+}
+@media (max-width: 850px) {
+  [data-theme="dark"] #daily tbody {
+    background: var(--theme-bg);
+  }
+  [data-theme="dark"] #daily tr {
+    background: var(--theme-surface);
+    border-inline-start-color: var(--green);
+  }
+  [data-theme="dark"] #daily tr .name {
+    color: var(--theme-text);
+  }
+  [data-theme="dark"] .attendance-buttons [aria-pressed="true"] {
+    background: var(--mint);
+    border-color: var(--green);
+    color: var(--green);
+  }
+  [data-theme="dark"] .attendance-buttons [data-value="absent"][aria-pressed="true"] {
+    background: var(--theme-error-bg);
+    border-color: var(--theme-error);
+    color: var(--theme-error);
+  }
+}

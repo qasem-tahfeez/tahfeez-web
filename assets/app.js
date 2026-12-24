@@ -1156,6 +1156,7 @@ function closeSettings() {
 }
 function showSettingsTab(tab) {
   const panels = {
+    appearance: "appearance-settings",
     evaluation: "evaluation-form",
     criteria: "criteria-form",
     students: "students-settings",
@@ -1398,6 +1399,7 @@ $("weekdays-form").onsubmit = async (event) => {
   }
 };
 $("close").onclick = closeSettings;
+$("appearance-tab").onclick = () => showSettingsTab("appearance");
 $("evaluation-tab").onclick = () => showSettingsTab("evaluation");
 $("evaluation-form").onsubmit = async (event) => {
   event.preventDefault();

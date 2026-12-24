@@ -4,8 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
+    <script src="/assets/theme.js?v=1"></script>
     <link rel="stylesheet" href="/assets/styles.css?v=workspace-3" />
-    <script type="module" src="/assets/app.js?v=circle-access-1"></script>
+    <link rel="stylesheet" href="/assets/theme.css?v=1" />
+    <script type="module" src="/assets/app.js?v=appearance-1"></script>
   </head>
   <body>
     <section id="login" hidden>
@@ -467,6 +469,7 @@
           </button>
         </div>
         <div class="row settings-tabs">
+          <button id="appearance-tab" aria-pressed="false">المظهر</button>
           <button id="evaluation-tab" aria-pressed="false">نظام النقاط</button>
           <button id="criteria-tab" aria-pressed="true">بنود التقييم</button>
           <button id="weekdays-tab" aria-pressed="false">أيام الحضور</button>
@@ -477,6 +480,19 @@
           <button id="circles-tab" aria-pressed="false">الحلقات</button>
           <button id="accounts-tab" aria-pressed="false">المستخدمون</button>
         </div>
+        <section id="appearance-settings" hidden>
+          <fieldset class="appearance-options">
+            <legend>ألوان الموقع</legend>
+            <label class="row appearance-option">
+              <input type="radio" name="site-theme" value="light" checked />
+              الألوان الحالية
+            </label>
+            <label class="row appearance-option">
+              <input type="radio" name="site-theme" value="dark" />
+              الوضع الداكن
+            </label>
+          </fieldset>
+        </section>
         <form id="evaluation-form" hidden>
           <h3>نظام النقاط لهذه الحلقة</h3>
           <label class="row repeat">
