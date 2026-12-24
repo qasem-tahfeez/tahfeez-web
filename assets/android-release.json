@@ -1,5 +1,5 @@
 {
-  "version": "1.4",
-  "build": 3,
-  "apk_url": null
+  "version": "1.4.2",
+  "build": 4,
+  "apk_url": "https://github.com/qasem-tahfeez/tahfeez-web/releases/download/android-v1.4.2/tahfeez-1.4.2.apk"
 }
