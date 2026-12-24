@@ -1102,9 +1102,24 @@ dialog {
 .recitation-card {
   min-width: 0;
   padding: 14px;
-  border: 1px solid var(--line);
+  background: #eff7f3;
+  border: 1px solid #a7c6b6;
+  border-inline-start: 4px solid #4f967d;
   border-radius: 14px;
   scroll-margin-top: 12px;
+}
+.recitation-card:focus-within {
+  border-color: var(--green);
+}
+.recitation-card .recitation-form input,
+.recitation-card .homework-control {
+  background: white;
+  border-color: #9bbbad;
+}
+.recitation-card .recitation-form input:focus,
+.recitation-card .homework-control:focus {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
 }
 .recitation-card h3 {
   margin: 0;
