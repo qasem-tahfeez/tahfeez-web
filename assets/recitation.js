@@ -25,7 +25,7 @@ export function createRecitationView({
   function homeworkMarkup(date, student, homework, editable) {
     if (context().state.attendance?.[date]?.[student.id] === "absent") {
       const assigned = homework ? `<small>مطلوب التسميع: ${esc(homework)}</small>` : "";
-      return `<div class="homework-summary">${assigned}<small>${homework ? "غائب · لم يتمّ" : "غائب"}</small></div>`;
+      return `<div class="homework-summary absence-summary">${assigned}<small>${homework ? "غائب · لم يسمع" : "غائب"}</small></div>`;
     }
     if (!homework) return "";
     const status = homeworkStatus(date, student.id);

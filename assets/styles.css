@@ -1104,6 +1104,13 @@ dialog {
   width: 100%;
   margin-top: 4px;
 }
+.absence-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
 .homework-control {
   display: inline-block;
   min-height: 44px;
