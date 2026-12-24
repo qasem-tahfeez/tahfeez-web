@@ -2,9 +2,10 @@
 
 import json
 import os
+import re
 
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from .access import AccessError, apply_access_action, authenticate, public_state, select_circle
 from .excel_report import monthly_workbook_bytes, requested_month, requested_week, workbook_bytes
@@ -15,9 +16,41 @@ from .mobile_sync import sync_action
 MAX_ACTION_BYTES = 512 * 1024
 
 
+API_METHODS = {"/api/state": "GET", "/api/action": "POST", "/api/download": "GET"}
+WEB_REQUEST_HEADERS = ("Authorization", "Content-Type", "X-Tahfeez-Login", "X-Tahfeez-Circle")
+LOOPBACK_ORIGIN = re.compile(r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?")
+
+
+def allowed_web_origin(origin):
+    if not origin:
+        return None
+    configured = os.environ.get("TAHFEEZ_WEB_ORIGINS", "")
+    if LOOPBACK_ORIGIN.fullmatch(origin) or origin in {item.strip() for item in configured.split(",") if item.strip()}:
+        return origin
+    return None
+
+
 class CloudHandler(BaseHTTPRequestHandler):
     require_password = True
     default_owner = "qasem"
+
+    def send_cors_origin(self):
+        if urlsplit(self.path).path in API_METHODS:
+            self.send_header("Vary", "Origin")
+            if origin := allowed_web_origin(self.headers.get("Origin")):
+                self.send_header("Access-Control-Allow-Origin", origin)
+
+    def do_OPTIONS(self):
+        method = API_METHODS.get(urlsplit(self.path).path)
+        if not method:
+            self.send_json(404, {"error": "المسار غير موجود."})
+            return
+        self.send_response(204)
+        self.send_cors_origin()
+        self.send_header("Access-Control-Allow-Methods", method)
+        self.send_header("Access-Control-Allow-Headers", ", ".join(WEB_REQUEST_HEADERS))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
 
     def actor(self, state):
         secret = os.environ.get("TAHFEEZ_PASSWORD") or None
@@ -66,6 +99,7 @@ class CloudHandler(BaseHTTPRequestHandler):
     def send_workbook(self, body):
         name = quote("تقييم_الطلاب.xlsx")
         self.send_response(200)
+        self.send_cors_origin()
         self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{name}")
         self.send_header("Cache-Control", "no-store")
@@ -76,6 +110,7 @@ class CloudHandler(BaseHTTPRequestHandler):
     def send_json(self, status, data):
         body = json.dumps(data, ensure_ascii=False).encode('utf-8')
         self.send_response(status)
+        self.send_cors_origin()
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body)))
