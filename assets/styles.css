@@ -1389,3 +1389,168 @@ header nav button[aria-pressed="true"] {
   min-width: 0;
   margin: 0;
 }
+
+/* Keep the circle picker with the title and the week controls. */
+.workspace-heading {
+  position: relative;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 8px;
+}
+.workspace-heading h1,
+.workspace-heading .circle-bar {
+  margin: 0;
+}
+.workspace-heading .circle-bar label {
+  color: #f5fffa;
+}
+.workspace-heading select {
+  min-height: 40px;
+  color: #16473a;
+}
+.week {
+  flex-wrap: wrap;
+}
+.monthly-export {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+.monthly-export button {
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  line-height: 1.35;
+  white-space: normal;
+}
+#monthly-editor {
+  margin-top: 12px;
+}
+
+@media (min-width: 1120px) {
+  #app {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    min-height: 100dvh;
+    align-items: start;
+  }
+  #app > header {
+    position: sticky;
+    inset-block-start: 0;
+    height: 100dvh;
+    border: 0;
+    border-inline-end: 1px solid var(--line);
+    box-shadow: none;
+  }
+  header .wrap {
+    width: 100%;
+    height: 100%;
+    padding: 20px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 20px;
+    overflow: auto;
+  }
+  header .brand {
+    margin: 0;
+    padding-inline: 4px;
+    font-size: 20px;
+  }
+  header nav {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    gap: 5px;
+    padding: 0;
+    background: transparent;
+  }
+  header nav button,
+  .header-actions button,
+  #logout {
+    justify-content: flex-start;
+    text-align: start;
+    padding-inline: 12px;
+  }
+  .header-actions {
+    flex-direction: column;
+    align-items: stretch;
+    margin: auto 0 0;
+  }
+  #logout {
+    margin: -12px 0 0;
+  }
+  #tracker-page,
+  #modal {
+    width: min(1320px, calc(100% - 48px));
+    margin: 20px auto;
+    min-width: 0;
+  }
+  #modal {
+    max-width: 900px;
+  }
+  .hero {
+    padding: 16px 22px;
+  }
+  .hero .scene {
+    width: 38%;
+    opacity: .68;
+  }
+  .days {
+    margin-bottom: 14px;
+  }
+  .day {
+    padding-block: 8px;
+  }
+  .tools {
+    padding: 14px 16px;
+  }
+  .student-search {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  #student-matches {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 1119px) {
+  #tracker-page {
+    padding-top: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .monthly-export {
+    gap: 4px;
+  }
+  .monthly-export button {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+  #monthly-report {
+    padding-inline: 12px;
+  }
+  .monthly-table table {
+    table-layout: fixed;
+  }
+  .monthly-table th,
+  .monthly-table td {
+    padding-inline: 2px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  .monthly-table th:first-child {
+    min-width: 0;
+    width: 24%;
+  }
+  .monthly-table .student-link {
+    max-width: 100%;
+    padding-inline: 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .workspace-heading select {
+    max-width: 46vw;
+  }
+}

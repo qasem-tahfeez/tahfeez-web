@@ -156,12 +156,6 @@
         </div>
       </header>
       <main id="tracker-page" class="wrap">
-        <div class="row circle-bar">
-          <div class="row">
-            <label for="active-circle">الحلقة</label
-            ><select id="active-circle"></select>
-          </div>
-        </div>
         <section class="hero">
           <svg
             class="scene"
@@ -238,7 +232,15 @@
               d="M0 111Q44 95 122 132T325 134Q414 101 510 154H0"
             />
           </svg>
-          <h1 id="title">تقييم الطلاب</h1>
+          <div class="workspace-heading row">
+            <h1 id="title">تقييم الطلاب</h1>
+            <div class="row circle-bar">
+          <div class="row">
+            <label for="active-circle">الحلقة</label
+            ><select id="active-circle"></select>
+          </div>
+        </div>
+          </div>
           <div class="week row">
             <button id="prev-week" aria-label="الأسبوع السابق">
               <svg
@@ -410,9 +412,9 @@
           <button id="monthly-download" class="primary" type="button">
             تنزيل Excel
           </button>
+          <button class="primary" type="button" data-message="attendance">نص تقرير الحضور</button>
+          <button class="primary" type="button" data-message="recitation">نص تقرير الحفظ</button>
         </div>
-        <button type="button" data-message="attendance">نص تقرير الحضور</button>
-        <button type="button" data-message="recitation">نص تقرير الحفظ</button>
         <div id="monthly-editor" hidden>
           <label for="monthly-message">عدّل النص قبل النسخ</label>
           <textarea id="monthly-message" rows="12" style="width:100%;font:inherit"></textarea>

@@ -42,6 +42,7 @@ const dayIndex = (d) => (d.getDay() + 1) % 7;
 const initial = () => new Date();
 let selected = initial();
 const format = (d) => iso(d).split("-").reverse().join("\\");
+const inlineDate = (d) => `\u2066${format(d)}\u2069`;
 function confirmAction({ title, message, accept, destructive = false }) {
   const dialog = $("confirmation");
   if (dialog.open) return Promise.resolve(false);
@@ -610,7 +611,7 @@ function openDayTools(batch) {
   );
   const dialog = $("day-tools");
   $("day-tools-title").textContent =
-    (batch ? "حضور جماعي" : "ملخّص اليوم") + " · " + format(selected);
+    (batch ? "حضور جماعي" : "ملخّص اليوم") + " · " + inlineDate(selected);
   $("day-tools-error").textContent = "";
   const body = $("day-tools-body");
   const save = $("batch-present-save");
@@ -1080,8 +1081,8 @@ function render() {
       : recitation
       ? emptyRecitation
         ? "التسميع لهذا الأسبوع"
-        : "تسميع " + format(selected)
-      : DAYS[idx] + " · " + format(selected) +
+        : "تسميع " + inlineDate(selected)
+      : DAYS[idx] + " · " + inlineDate(selected) +
         (isRecitation ? " · تسميع" : "") +
         (scoredDay ? " · " + items.length + " نقاط" : "");
   $("progress").hidden = !scoredDay || recitation || closed;
@@ -1524,7 +1525,7 @@ function openNote(id) {
   const student = state.students.find((entry) => entry.id === id);
   editingNote = { id, date };
   const note = state.notes?.[date]?.[id] || "";
-  $("note-student").textContent = student.name + " · " + format(selected);
+  $("note-student").textContent = student.name + " · " + inlineDate(selected);
   $("note-text").value = note;
   $("note-remove").hidden = !note;
   $("note-error").textContent = "";
