@@ -97,7 +97,7 @@
 
 - محليًا شغّل `python server.py` أو `تشغيل التطبيق.cmd` وافتح `http://127.0.0.1:8765/`. استخدم خادم HTTP بدل فتح HTML مباشرة. للاختبارات اضبط `TAHFEEZ_DATA_DIR` إلى مجلد منفصل ويمكن تغيير `PORT`.
 - محليًا يحفظ التطبيق `بيانات_التقييم.json` ويعيد توليد `تقييم_الطلاب.xlsx` عند الحفظ. يعالج الطلبات بقفل ويستبدل الملفات بعد كتابتها مؤقتًا. فتح Excel على Windows قد يمنع الاستبدال. الربط الافتراضي loopback على `127.0.0.1`، ويحتاج الربط بعنوان آخر إلى كلمة مرور.
-- الإنتاج مربوط بفرع `main` في [المستودع الخاص](https://github.com/qasemdam/tahfeez-student-tracker). تعمل الدوال في `fra1`، وتُحفظ بيانات الإنتاج على Upstash Redis في `tahfeez:student-scores:v1`. يحاول الخادم تحديثها حتى خمس مرات عند تعارض الكتابات. النسختان المحلية والمنشورة مستقلتان.
+- الإنتاج مربوط بفرع `main` في [مستودع الويب العام](https://github.com/qasem-tahfeez/tahfeez-web). تعمل الدوال في `fra1`، وتُحفظ بيانات الإنتاج على Upstash Redis في `tahfeez:student-scores:v1`. يحاول الخادم تحديثها حتى خمس مرات عند تعارض الكتابات. النسختان المحلية والمنشورة مستقلتان.
 - متغيرات البيئة هي `TAHFEEZ_PASSWORD` و`TAHFEEZ_USERNAME` و`TAHFEEZ_DATA_DIR` و`TAHFEEZ_HOST` و`PORT`، و`UPSTASH_REDIS_REST_URL` و`UPSTASH_REDIS_REST_TOKEN` أو البديلان `KV_REST_API_URL` و`KV_REST_API_TOKEN`. اسم المدير الافتراضي `qasem` على Vercel و`admin` محليًا. تغيير متغيرات Vercel يحتاج نشرًا جديدًا.
 
 ## التحقق قبل تسليم أي تغيير
@@ -121,8 +121,8 @@ Get-Content assets/recitation.js -Raw | node --input-type=module --check
 ### قرار المستودع
 
 - مؤسسة [qasem-tahfeez](https://github.com/qasem-tahfeez) تضم مستودع الويب العام [tahfeez-web](https://github.com/qasem-tahfeez/tahfeez-web) ومستودع التطبيق الخاص [tahfeez-flutter](https://github.com/qasem-tahfeez/tahfeez-flutter). تطوير الويب يبقى في مجلده الحالي، ويجري تطوير Flutter في نسخته المحلية المستقلة.
-- الموقع المنشور مرتبط حاليًا بالمستودع الشخصي الخاص [qasemdam/tahfeez-student-tracker](https://github.com/qasemdam/tahfeez-student-tracker). مستودع `qasemdam/tahfeez` مشروع آخر خارج هذه المهمة.
-- وصلت نسخة الإنتاج عبر المستودع الشخصي. أبقِها قائمة حتى تُقبل وصلة مستودع المؤسسة في Vercel وتنجح معاينة الموقع وواجهات API. المستودع العام يحمل كود الويب فقط، وتبقى بيانات الطلاب في تخزين التطبيق وإعدادات الأسرار في Vercel.
+- مصدر الموقع المنشور هو [qasem-tahfeez/tahfeez-web](https://github.com/qasem-tahfeez/tahfeez-web). المستودع الشخصي [qasemdam/tahfeez-student-tracker](https://github.com/qasemdam/tahfeez-student-tracker) سابق للنشر. مستودع `qasemdam/tahfeez` مشروع آخر.
+- يُنشر الويب من مستودع المؤسسة على مشروع Vercel Hobby القائم، بعد منح تطبيق Vercel صلاحية GitHub على المؤسسة. المستودع العام يحمل الكود. بيانات الطلاب في Upstash وأسرار الاتصال في إعدادات Vercel.
 
 ### بنية Flutter
 
@@ -166,7 +166,7 @@ lib/
 
 بُني ملف Android تجريبي بصيغة APK لمعمارية ARM64. ما زال اختبار التنصيب على هاتف وبناء Windows وiOS بحاجة إلى بيئة مناسبة. يتطلب بناء Windows أدوات Visual Studio لتطوير سطح المكتب بـ C++.
 
-مستودع الويب العام في المؤسسة يحتوي لقطة من الكود، ومزامنة المستودعين ليست تلقائية. يستمر النشر الفعلي على Vercel Hobby من المستودع الشخصي الأصلي. يُعاد التحقق من API والرابط الأساسي قبل أي نقل مستقبلي لربط الإنتاج.
+يربط Vercel الآن مستودع الويب العام داخل المؤسسة بالمشروع الحالي. بقي عنوان API نفسه وبقي Upstash هو مخزن البيانات المشترك بين الويب وFlutter. عند تعديل الويب ادفع التغييرات إلى الفرع الرئيسي للمستودع الجديد.
 
 ### مطابقة مزايا الموقع في Flutter 1.1
 
