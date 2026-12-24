@@ -211,6 +211,33 @@ def save_present_batch(state, day, ids):
     return {"undo": {"date": day, "field": "attendance", "changes": changes}}
 
 
+def save_attendance_batch(state, day, entries):
+    from .access import AccessError
+
+    if not isinstance(entries, list):
+        raise ValueError("بيانات الحضور غير صحيحة.")
+    active = {s["id"] for s in state["students"] if not s.get("archived")}
+    current = state.get("attendance", {}).get(day, {})
+    changes, seen = [], set()
+    for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError("بيانات الحضور غير صحيحة.")
+        sid, before, after = item.get("id"), item.get("before"), item.get("after")
+        if (not isinstance(sid, str) or sid not in active or sid in seen
+                or before not in ("", "present", "absent", "excused")
+                or after not in ("present", "absent")):
+            raise ValueError("بيانات الحضور غير صحيحة.")
+        seen.add(sid)
+        if current.get(sid, "") == after:
+            continue
+        if current.get(sid, "") != before:
+            raise AccessError(409, "تغيّر الحضور. حدّث السجل وراجع القائمة.")
+        changes.append({"id": sid, "before": before, "after": after})
+    for change in changes:
+        save_attendance(state, day, change["id"], change["after"])
+    return {"undo": {"date": day, "field": "attendance", "changes": changes}}
+
+
 def undo_update(state, day, payload, edited_by):
     """Validate every value before reverting, so intervening edits survive."""
     field, changes = payload.get("field"), payload.get("changes")
@@ -352,7 +379,7 @@ def save_score(state, day, student_id, bits, edited_by):
 
 
 STUDENT_ACTIONS = {"add_student", "add_students", "archive_student", "restore_student", "delete_student"}
-DATED_ACTIONS = {"save_weekdays", "save_recitation_days", "set_criteria", "save_record", "clear_record", "save_attendance", "save_note", "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "undo_update"}
+DATED_ACTIONS = {"save_weekdays", "save_recitation_days", "set_criteria", "save_record", "clear_record", "save_attendance", "save_note", "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "save_attendance_batch", "undo_update"}
 
 
 def apply_action(state, payload, edited_by=None):
@@ -364,7 +391,7 @@ def apply_action(state, payload, edited_by=None):
         raise ValueError("الأمر غير معروف.")
 
     student_id = payload.get("id")
-    if action not in ("set_criteria", "save_weekdays", "save_recitation_days", "save_present_batch", "undo_update", "save_recitation_entries"):
+    if action not in ("set_criteria", "save_weekdays", "save_recitation_days", "save_present_batch", "save_attendance_batch", "undo_update", "save_recitation_entries"):
         find_student(state, student_id)
     day = parse_action_day(payload.get("date", ""))
     if action == "save_recitation_days":
@@ -377,6 +404,8 @@ def apply_action(state, payload, edited_by=None):
     if (day.weekday() - 5) % 7 not in active_days(state, day):
         raise ValueError("هذا اليوم غير متاح للحضور والتقييم في هذه الحلقة.")
     key = day.isoformat()
+    if action == "save_attendance_batch":
+        return save_attendance_batch(state, key, payload.get("entries"))
     if action == "save_present_batch":
         return save_present_batch(state, key, payload.get("ids"))
     if action == "undo_update":

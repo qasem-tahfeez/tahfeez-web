@@ -13,7 +13,7 @@ RECORD_FIELDS = ("students", "records", "date_criteria", "criteria_schedule", "n
                  "attendance", "score_edits", "week_schedule", "homework", "homework_progress",
                  "recitation_schedule", "recitation_history", "recited", "recitation_due")
 SCORE_ACTIONS = {"save_record", "clear_record", "save_note", "save_attendance",
-                 "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "undo_update"}
+                 "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "save_attendance_batch", "undo_update"}
 MANAGEMENT_ACTIONS = {"save_circle", "save_user"}
 
 

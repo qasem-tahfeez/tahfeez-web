@@ -560,37 +560,32 @@ function openDayTools(batch) {
   $("day-tools-error").textContent = "";
   const body = $("day-tools-body");
   const save = $("batch-present-save");
-  save.hidden = !batch || !missingAttendance.length;
+  save.hidden = !batch || !students.length;
   if (batch) {
-    body.innerHTML = missingAttendance.length
-      ? `<label class="day-tool-choice"><input type="checkbox" id="present-select-all"> تحديد الكل</label>
-        <div class="day-tool-list">${missingAttendance
-          .map(
-            (student) =>
-              `<label class="day-tool-choice"><input type="checkbox" name="batch-present" value="${student.id}">${esc(student.name)}</label>`,
-          )
-          .join("")}</div>`
-      : "<p>تم تسجيل الحضور لكل الطلاب.</p>";
+    const previous = new Map(students.map(({ id }) => [id, attendanceFor(selected, id)]));
+    body.innerHTML = students.length
+      ? `<p>المحدّد حاضر، وغير المحدّد غائب، حتى لو كان مسجّلًا بعذر.</p>
+         <label class="day-tool-choice"><input type="checkbox" id="present-select-all"> تحديد الكل</label>
+         <div class="day-tool-list">${students.map(({ id, name }) =>
+           `<label class="day-tool-choice"><input type="checkbox" name="batch-present" value="${esc(id)}" ${previous.get(id) === "present" ? "checked" : ""}>${esc(name)}</label>`
+         ).join("")}</div>`
+      : "<p>لا يوجد طلاب في الحلقة.</p>";
     const choices = [...body.querySelectorAll('[name="batch-present"]')];
-    if (choices.length) {
-      $("present-select-all").onchange = (event) =>
-        choices.forEach((choice) => (choice.checked = event.target.checked));
+    const all = $("present-select-all");
+    if (all) {
+      all.onchange = () => choices.forEach(choice => { choice.checked = all.checked; });
       body.onchange = () => {
-        const count = choices.filter((choice) => choice.checked).length;
-        $("present-select-all").checked = count === choices.length;
-        $("present-select-all").indeterminate =
-          count > 0 && count < choices.length;
+        const count = choices.filter(choice => choice.checked).length;
+        all.checked = count === choices.length;
+        all.indeterminate = count > 0 && count < choices.length;
       };
+      body.onchange();
     }
     save.onclick = async () => {
-      const ids = choices
-        .filter((choice) => choice.checked)
-        .map((choice) => choice.value);
-      if (!ids.length) {
-        $("day-tools-error").textContent = "اختر طالبًا واحدًا على الأقل.";
-        return;
-      }
-      if (await act({ action: "save_present_batch", date, ids }))
+      const entries = choices.map(({ value: id, checked }) => ({
+        id, before: previous.get(id), after: checked ? "present" : "absent",
+      })).filter(({ before, after }) => before !== after);
+      if (!entries.length || await act({ action: "save_attendance_batch", date, entries }))
         dialog.close();
     };
   } else {
