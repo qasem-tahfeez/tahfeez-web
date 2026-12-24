@@ -1325,3 +1325,32 @@ header nav button[aria-pressed="true"] {
   height: 100%;
   cursor: pointer;
 }
+
+#confirmation {
+  width: min(420px, 92%);
+  padding: 20px;
+  border-radius: 18px;
+}
+#confirmation h2 {
+  margin-bottom: 8px;
+}
+#confirmation p {
+  color: var(--gray);
+  overflow-wrap: anywhere;
+}
+.confirmation-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.confirmation-actions button {
+  min-height: 44px;
+}
+.destructive-confirmation #confirmation-accept {
+  background: #9d352b;
+  border-color: #9d352b;
+}
+.destructive-confirmation #confirmation-accept:hover {
+  background: #812a23;
+}

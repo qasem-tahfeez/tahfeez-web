@@ -419,6 +419,16 @@
         </div>
         <p id="monthly-export-error" class="danger" role="alert"></p>
       </dialog>
+      <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+        <form method="dialog">
+          <h2 id="confirmation-title"></h2>
+          <p id="confirmation-message"></p>
+          <div class="row confirmation-actions">
+            <button value="cancel" type="submit" autofocus>إلغاء</button>
+            <button id="confirmation-accept" class="primary" value="accept" type="submit">تأكيد</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="day-tools" aria-labelledby="day-tools-title">
         <div class="row between">
           <h2 id="day-tools-title"></h2>

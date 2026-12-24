@@ -42,6 +42,20 @@ const dayIndex = (d) => (d.getDay() + 1) % 7;
 const initial = () => new Date();
 let selected = initial();
 const format = (d) => iso(d).split("-").reverse().join("\\");
+function confirmAction({ title, message, accept, destructive = false }) {
+  const dialog = $("confirmation");
+  if (dialog.open) return Promise.resolve(false);
+  $("confirmation-title").textContent = title;
+  $("confirmation-message").textContent = message;
+  $("confirmation-accept").textContent = accept;
+  dialog.classList.toggle("destructive-confirmation", destructive);
+  dialog.returnValue = "";
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "accept"), { once: true });
+    dialog.showModal();
+  });
+}
+
 function error(message) {
   $("error").textContent = message;
   $("error").style.display = message ? "block" : "none";
@@ -606,8 +620,15 @@ function openDayTools(batch) {
   if (batch) {
     toggle.textContent = closed ? "إعادة فتح اليوم" : "فش مركز اليوم";
     toggle.onclick = async () => {
-      const message = closed ? "إعادة فتح اليوم وإظهار تسجيلاته؟" : "استبعاد هذا اليوم من الحضور والتقييم والتسميع لهذه الحلقة؟";
-      if (confirm(message) && await act({ action: "set_day_closed", date, closed: !closed })) dialog.close();
+      const confirmed = await confirmAction({
+        title: closed ? "إعادة فتح اليوم" : "فش مركز اليوم",
+        message: closed
+          ? "ستظهر تسجيلات هذا اليوم مجددًا في السجل والتقارير."
+          : "سيُستبعد هذا اليوم من الحضور والتقييم والتسميع لهذه الحلقة.",
+        accept: closed ? "إعادة فتح اليوم" : "استبعاد اليوم",
+        destructive: !closed,
+      });
+      if (confirmed && await act({ action: "set_day_closed", date, closed: !closed })) dialog.close();
     };
   }
   if (batch && closed) {
@@ -636,7 +657,13 @@ function openDayTools(batch) {
     const recorded = [...previous].filter(([, status]) => status);
     clear.disabled = !recorded.length;
     clear.onclick = async () => {
-      if (!confirm(`إزالة تسجيل الحضور لـ ${recorded.length} طالب في هذه الحلقة بتاريخ ${format(parse(date))}؟ تبقى النقاط والتسميع محفوظين.`)) return;
+      const confirmed = await confirmAction({
+        title: "إزالة تسجيل اليوم",
+        message: `سيُزال تسجيل الحضور لـ ${recorded.length} طالب بتاريخ ${format(parse(date))}. تبقى النقاط والتسميع محفوظين.`,
+        accept: "إزالة الحضور",
+        destructive: true,
+      });
+      if (!confirmed) return;
       const entries = recorded.map(([id, before]) => ({ id, before, after: "" }));
       if (await act({ action: "save_attendance_batch", date, entries })) dialog.close();
     };
@@ -917,9 +944,14 @@ function renderRoster() {
       const student = state.students.find(
         (entry) => entry.id === button.dataset.delete,
       );
-      if (confirm(`حذف ${student.name} نهائيًا مع جميع تقييماته وملاحظاته؟`)) {
-        act({ action: "delete_student", id: student.id });
-      }
+      confirmAction({
+        title: "حذف الطالب نهائيًا",
+        message: `سيُحذف ${student.name} مع جميع تقييماته وملاحظاته.`,
+        accept: "حذف نهائي",
+        destructive: true,
+      }).then((confirmed) => {
+        if (confirmed) act({ action: "delete_student", id: student.id });
+      });
     };
   });
 }
