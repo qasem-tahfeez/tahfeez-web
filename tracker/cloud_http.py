@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 from .access import AccessError, apply_access_action, authenticate, public_state, select_circle
 from .excel_report import monthly_workbook_bytes, requested_month, requested_week, workbook_bytes
+from .monthly_messages import monthly_messages
 from .mobile_sync import sync_action
 
 
@@ -29,7 +30,12 @@ class CloudHandler(BaseHTTPRequestHandler):
         return self.headers.get("X-Tahfeez-Circle", "")
 
     def visible_state(self, state):
-        response = public_state(state, self.actor(state), self.requested_circle())
+        actor = self.actor(state)
+        month = requested_month(self.path)
+        if month:
+            _, circle, _ = select_circle(state, actor, self.requested_circle())
+            return monthly_messages(circle, month)
+        response = public_state(state, actor, self.requested_circle())
         response.update(mobile_sync=1, mobile_parity=1)
         return response
 

@@ -441,18 +441,23 @@ function monthlyRows(month) {
       : [{ student, points, maximum, counts }];
   });
 }
+const messageDrafts = new Map();
+let messageVersion = 0;
 function renderMonthlyReport() {
+  messageVersion++;
+  messageDrafts.clear();
+  $("monthly-editor").hidden = true;
   const month = $("report-month").value;
   const rows = month ? monthlyRows(month) : [];
   $("monthly-body").innerHTML = rows.length
     ? `<div class="monthly-table" tabindex="0" aria-label="جدول التقرير الشهري"><table>
-      <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>النسبة</th></tr></thead>
+      <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>نسبة النقاط</th><th>نسبة الحضور</th></tr></thead>
       <tbody>${rows
         .map(
           ({ student, points, maximum, counts }) =>
             `<tr><th scope="row"><button class="plain student-link" data-month-student="${student.id}">${esc(student.name)}</button></th>
         <td>${counts.present}</td><td>${counts.absent}</td><td>${counts.excused}</td>
-        <td dir="ltr">${maximum ? points + " / " + maximum : "—"}</td><td>${maximum ? Math.round((100 * points) / maximum) + "%" : "—"}</td></tr>`,
+        <td dir="ltr">${maximum ? points + " / " + maximum : "—"}</td><td>${maximum ? Math.round((100 * points) / maximum) + "%" : "—"}</td><td>${counts.present + counts.absent + counts.excused ? Math.round(100 * counts.present / (counts.present + counts.absent + counts.excused)) + "%" : "—"}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : '<p class="muted">لا يوجد طلاب لعرضهم لهذا الشهر.</p>';
@@ -462,6 +467,42 @@ $("monthly-open").onclick = () => {
   $("monthly-export-error").textContent = "";
   renderMonthlyReport();
   $("monthly-report").showModal();
+};
+for (const button of document.querySelectorAll("[data-message]")) {
+  button.onclick = async () => {
+    if (!$("report-month").reportValidity()) return;
+    const version = ++messageVersion;
+    const kind = button.dataset.message;
+    const field = $("monthly-message");
+    if (!$("monthly-editor").hidden) messageDrafts.set(field.dataset.kind, field.value);
+    try {
+      if (!messageDrafts.has(kind)) {
+        const response = await apiFetch("/api/state?month=" + $("report-month").value);
+        const data = await response.json();
+        if (version !== messageVersion) return;
+        if (!response.ok || typeof data[kind] !== "string") throw new Error(data.error || "تعذّر تجهيز التقرير.");
+        for (const key of ["attendance", "recitation"]) {
+          if (!messageDrafts.has(key)) messageDrafts.set(key, data[key]);
+        }
+      }
+      field.dataset.kind = kind;
+      field.value = messageDrafts.get(kind);
+      $("monthly-editor").hidden = false;
+      $("monthly-export-error").textContent = "";
+      field.focus();
+    } catch (error) {
+      if (version === messageVersion) $("monthly-export-error").textContent = error.message;
+    }
+  };
+}
+$("copy-monthly").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("monthly-message").value);
+    $("monthly-export-error").textContent = "تم نسخ النص.";
+  } catch {
+    $("monthly-message").select();
+    $("monthly-export-error").textContent = "النص محدّد وجاهز للنسخ يدويًا.";
+  }
 };
 $("monthly-close").onclick = () => $("monthly-report").close();
 $("report-month").onchange = () => {

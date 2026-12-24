@@ -120,7 +120,7 @@ def requested_month(path):
 
 def monthly_workbook_bytes(state, month, circle_name):
     """Summarize attendance and count available points on evaluated days only."""
-    rows = [["الطالب", "حاضر", "غائب", "بعذر", "النقاط", "النقاط المتاحة", "النسبة المئوية (%)"]]
+    rows = [["الطالب", "حاضر", "غائب", "بعذر", "النقاط", "النقاط المتاحة", "نسبة النقاط (%)", "نسبة الحضور (%)"]]
     records = state["records"]
     attendance = state.get("attendance", {})
     days = {day: len(criteria_for(state, date.fromisoformat(day)))
@@ -140,11 +140,13 @@ def monthly_workbook_bytes(state, month, circle_name):
         if student.get("archived") and not maximum and not any(counts.values()):
             continue
         percentage = (200 * points + maximum) // (2 * maximum) if maximum else None
+        registered = sum(counts.values())
+        attendance_pct = (200 * counts["present"] + registered) // (2 * registered) if registered else None
         rows.append([student["name"], *counts.values(), points if maximum else None,
-                     maximum if maximum else None, percentage])
+                     maximum if maximum else None, percentage, attendance_pct])
     details = [["الحلقة", "الشهر"], [circle_name, month],
                ["النسبة تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب."]]
-    return pack_workbook([("التقرير الشهري", rows, [30, 12, 12, 12, 14, 18, 22]),
+    return pack_workbook([("التقرير الشهري", rows, [30, 12, 12, 12, 14, 18, 22, 22]),
                           ("بيانات التقرير", details, [72, 18])])
 
 

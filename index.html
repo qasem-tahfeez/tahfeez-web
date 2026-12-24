@@ -399,13 +399,20 @@
         <label for="report-month">الشهر</label>
         <input id="report-month" type="month" required />
         <p class="muted">
-          النسبة تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب.
+          نسبة الحضور = الحاضر ÷ مجموع أيام الحضور والغياب والعذر المسجّلة. نسبة النقاط تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب.
         </p>
         <div id="monthly-body"></div>
         <div class="row monthly-export">
           <button id="monthly-download" class="primary" type="button">
             تنزيل Excel
           </button>
+        </div>
+        <button type="button" data-message="attendance">نص تقرير الحضور</button>
+        <button type="button" data-message="recitation">نص تقرير الحفظ</button>
+        <div id="monthly-editor" hidden>
+          <label for="monthly-message">عدّل النص قبل النسخ</label>
+          <textarea id="monthly-message" rows="12" style="width:100%;font:inherit"></textarea>
+          <button type="button" id="copy-monthly">نسخ النص</button>
         </div>
         <p id="monthly-export-error" class="danger" role="alert"></p>
       </dialog>
