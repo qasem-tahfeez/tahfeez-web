@@ -10,18 +10,41 @@ def current_value(circle, source, day, student, default=None):
 
 def sync_action(circle, payload, edited_by=None):
     """Reject a stale write, or acknowledge an already applied retry."""
-    if "sync_expected" not in payload:
+    if payload.get("action") == "save_recitation_entries" and payload.get("sync_guard") is True:
+        entries = payload.get("entries")
+        if not isinstance(entries, list) or not entries:
+            raise ValueError("لا توجد بطاقات للمزامنة.")
+        pending = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise ValueError("بطاقة التسميع غير صحيحة.")
+            check = {**entry, "action": "save_recitation_entry", "date": payload.get("date")}
+            if should_write(circle, check):
+                pending.append(entry)
+        if not pending:
+            return None
+        return apply_action(circle, {**payload, "entries": pending}, edited_by)
+    if "sync_expected" not in payload or should_write(circle, payload):
         return apply_action(circle, payload, edited_by)
+    return None
 
+
+def should_write(circle, payload):
     action = payload.get("action")
     date = payload.get("date")
     student = payload.get("id")
     if not isinstance(student, str):
         raise ValueError("اختر طالبًا صحيحًا.")
     day = parse_action_day(date)
-    if action == "save_attendance":
-        current = current_value(circle, "attendance", date, student, "")
-        desired = payload.get("status")
+    single_fields = {
+        "save_attendance": ("attendance", "status"),
+        "save_homework_progress": ("homework_progress", "status"),
+        "save_note": ("notes", "note"),
+    }
+    if action in single_fields:
+        field, key = single_fields[action]
+        current = current_value(circle, field, date, student, "")
+        desired = payload.get(key)
     elif action in ("save_record", "clear_record"):
         current = current_value(circle, "records", date, student)
         desired = payload.get("bits") if action == "save_record" else None
@@ -38,12 +61,11 @@ def sync_action(circle, payload, edited_by=None):
         desired = [payload.get("recited"), payload.get("required")]
     else:
         raise ValueError("هذه العملية غير متاحة للمزامنة.")
-
     if current == desired:
-        return None
-    if current != payload["sync_expected"]:
+        return False
+    if current != payload.get("sync_expected"):
         revision_conflict()
-    return apply_action(circle, payload, edited_by)
+    return True
 
 
 def revision_conflict():

@@ -30,7 +30,7 @@ class CloudHandler(BaseHTTPRequestHandler):
 
     def visible_state(self, state):
         response = public_state(state, self.actor(state), self.requested_circle())
-        response["mobile_sync"] = 1
+        response.update(mobile_sync=1, mobile_parity=1)
         return response
 
     def read_action(self):
@@ -45,7 +45,7 @@ class CloudHandler(BaseHTTPRequestHandler):
         key, circle, _ = select_circle(state, actor, self.requested_circle())
         result = apply_access_action(state, actor, circle, payload, sync_action)
         response = public_state(state, actor, key)
-        response["mobile_sync"] = 1
+        response.update(mobile_sync=1, mobile_parity=1)
         if result is not None:
             response["batch_result"] = result
         return response
