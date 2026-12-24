@@ -392,10 +392,31 @@ def save_recitation_entries(state, day, entries):
 
 
 def save_homework_progress(state, day, student_id, status):
-    if not state.get("homework", {}).get(day, {}).get(student_id):
+    homework = state.get("homework", {})
+    assigned = homework.get(day, {}).get(student_id)
+    if not assigned:
         raise ValueError("لا يوجد واجب تسميع مستحق لهذا الطالب.")
-    if status not in ("", "done", "partial", "missed"):
+    if status not in ("", "done", "partial", "missed", "weak"):
         raise ValueError("اختر حالة إنجاز صحيحة.")
+    if state.get("attendance", {}).get(day, {}).get(student_id) == "absent":
+        raise ValueError("صحّح حالة الحضور قبل تغيير إنجاز الطالب الغائب.")
+
+    if status in ("missed", "weak"):
+        due = state.get("recitation_due", {}).get(day, {}).get(student_id)
+        if not due:
+            target = next_recitation_day(state, date.fromisoformat(day))
+            due = target.isoformat() if target else None
+        if not due:
+            raise ValueError("حدّد جلسة تسميع قادمة قبل ترحيل الواجب.")
+        required = assigned if status == "missed" or assigned.startswith("مراجعة(") else f"مراجعة({assigned})"
+        if len(required) > 300:
+            raise ValueError("اختصر نص الواجب حتى يتّسع له وصف المراجعة.")
+        existing = homework.get(due, {}).get(student_id)
+        if existing and existing != required:
+            raise ValueError("يوجد واجب مختلف في الجلسة القادمة. راجعه قبل الترحيل.")
+        homework.setdefault(due, {})[student_id] = required
+        state.setdefault("recitation_due", {}).setdefault(day, {})[student_id] = due
+
     entries = state.setdefault("homework_progress", {})
     if status:
         entries.setdefault(day, {})[student_id] = status

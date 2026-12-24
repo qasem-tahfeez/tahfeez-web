@@ -17,7 +17,7 @@ export function createRecitationView({
   const recitationDrafts = new Map();
   const recitationRemainders = new Map();
 
-  const HOMEWORK_STATUS = { done: "تمّ", partial: "جزئي", missed: "لم يتمّ" };
+  const HOMEWORK_STATUS = { done: "تم التسميع", missed: "لم يسمع", weak: "حفظ ضعيف", partial: "جزئي" };
   function homeworkStatus(date, id) {
     const { state } = context();
     return state.homework_progress?.[date]?.[id] || "";
@@ -25,6 +25,9 @@ export function createRecitationView({
   function homeworkMarkup(date, student, homework, editable) {
     if (!homework) return "";
     const status = homeworkStatus(date, student.id);
+    if (context().state.attendance?.[date]?.[student.id] === "absent") {
+      return `<div class="homework-summary"><small>مطلوب التسميع: ${esc(homework)}</small><small>غائب · لم يتمّ</small></div>`;
+    }
     const control = editable
       ? `<select class="attendance-select homework-control" data-homework-progress="${student.id}" aria-label="إنجاز التسميع: ${esc(student.name)}">
       <option value="">اختر حالة الإنجاز</option>
@@ -113,7 +116,7 @@ export function createRecitationView({
 
   function homeworkParts(text = "") {
     return text
-      .split(/[؛;،,]/)
+      .split(/[؛;،,]|\s+[-–—]\s+/)
       .map((part) => part.trim())
       .filter(Boolean);
   }
@@ -200,6 +203,7 @@ export function createRecitationView({
         <label for="required-${id}">المطلوب تسميعه المرة القادمة</label>
         ${values.due ? `<small>${format(parse(values.due))}</small>` : "<small>حدّد يوم تسميع قادم لإضافة المطلوب.</small>"}
         <input id="required-${id}" name="required" maxlength="300" value="${esc(values.required)}" ${active && values.due ? "" : "readonly"} />
+        ${active && values.due && homeworkStatus(date, id) === "partial" ? '<button type="button" data-calculate-remainder>احسب باقي المطلوب</button>' : ""}
         ${active && values.due ? recitationShortcuts(id, recitationRemainders.get(key) || "") : ""}
         ${active ? '<button class="primary">حفظ</button>' : ""}
         <small class="card-save" id="save-${id}" role="status">${feedbackMarkup(key, id) || (draft ? "تعديلات غير محفوظة" : "")}</small>
@@ -244,6 +248,12 @@ export function createRecitationView({
         const template =
           RECITATION_TEMPLATES[button.dataset.recitationTemplate];
         if (template) appendRequired(form.elements.required, template);
+        if (button.hasAttribute("data-calculate-remainder")) {
+          const assigned = context().state.homework?.[date]?.[id] || "";
+          const heard = new Set(homeworkParts(form.elements.recited.value).map(homeworkComparisonKey));
+          form.elements.required.value = homeworkParts(assigned).filter(part => !heard.has(homeworkComparisonKey(part))).join("؛ ");
+          form.elements.required.dispatchEvent(new Event("input", { bubbles: true }));
+        }
         if (button.hasAttribute("data-carry-remainder")) {
           const input = form.elements.remainder;
           const text = input.value.trim();
@@ -280,6 +290,7 @@ export function createRecitationView({
     const id = control.dataset.homeworkProgress;
     if (!id) return;
     const date = iso(context().selected);
+    const status = control.value;
     if (
       !(await act({
         action: "save_homework_progress",
@@ -289,6 +300,16 @@ export function createRecitationView({
       }))
     ) {
       control.value = homeworkStatus(date, id);
+      return;
+    }
+    if (status === "partial") {
+      const assigned = context().state.homework?.[date]?.[id];
+      const form = document.getElementById("recitation-card-" + id)?.querySelector("form");
+      if (!form || !assigned) return;
+      if (!form.elements.recited.value) form.elements.recited.value = assigned;
+      if (!form.elements.required.value && !form.elements.required.readOnly) form.elements.required.value = assigned;
+      form.elements.recited.dispatchEvent(new Event("input", { bubbles: true }));
+      form.elements.recited.focus();
     }
   }
   $("recitation-entries").onchange = updateHomeworkProgress;
