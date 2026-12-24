@@ -125,6 +125,7 @@ function recitationDays(day) {
     activeDays(day).includes(offset),
   );
 }
+const canManageCircle = () => state.can_manage_circle === true || state.is_admin === true;
 const evaluationEnabled = () => state.evaluation_enabled !== false;
 const isClosed = (day) => Boolean(state.closed_days?.[iso(day)]);
 function recitationRecordSources() {
@@ -799,7 +800,7 @@ async function act(payload) {
   }
 }
 function emptyRosterMarkup() {
-  return state.is_admin
+  return canManageCircle()
     ? '<div class="empty"><div class="row" style="color:var(--green);margin-bottom:10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7m1 4q4 1 3 6"/></svg></div><h2>ابدأ بإضافة أول طالب</h2><p class="muted">أضف الطلاب إلى الحلقة عشان تبدأ تسجيل الحضور.</p><button class="primary" data-open-student-settings><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg> إعدادات الطلاب</button></div>'
     : '<div class="empty">لا يوجد طلاب في هذا السجل.</div>';
 }
@@ -1032,7 +1033,7 @@ function render() {
     ...Object.entries(state.circles).map(([id, name]) => new Option(name, id)),
   );
   $("active-circle").value = state.circle_id;
-  $("settings").hidden = !state.is_admin;
+  $("settings").hidden = !canManageCircle();
   $("logout").hidden = !authorization;
   const eligible = active.filter(
     (student) => !scoringBlocked(selected, student.id),
@@ -1117,7 +1118,7 @@ function render() {
   guide.hidden = !onboarding && active.length > 0 && !(weekly && !evaluationEnabled());
   guide.innerHTML = onboarding
     ? '<h2>أهلًا بك في سجلّ التحفيظ</h2><p>أنشئ حلقة وأضف طلابًا إليها للبدء.</p><button class="primary" data-open-circle-settings>إنشاء حلقة</button>'
-    : !active.length ? empty : '<h2>نظام النقاط متوقف</h2>' + (state.is_admin ? '<button data-open-evaluation-settings>إعداد نظام النقاط</button>' : '');
+    : !active.length ? empty : '<h2>نظام النقاط متوقف</h2>' + (canManageCircle() ? '<button data-open-evaluation-settings>إعداد نظام النقاط</button>' : '');
   if (onboarding || !active.length || (weekly && !evaluationEnabled())) {
     renderRoster();
     $("repeated-homework").hidden = true;
@@ -1330,16 +1331,20 @@ function loadCriteriaDates() {
   loadCriteriaEditor();
 }
 function openSettings(tab) {
-  if (!ready || busy || !state.is_admin) return;
+  if (!ready || busy || !canManageCircle()) return;
   $("modalTitle").textContent = "إعدادات · " + (state.circles[state.circle_id] || "");
   $("evaluation-enabled").checked = evaluationEnabled();
   $("criteria-tab").hidden = !evaluationEnabled();
   loadCriteriaDates();
   loadWeekdayEditor();
   loadRecitationEditor();
-  loadCircleEditor();
-  loadAccountEditor();
-  showSettingsTab(tab || "evaluation");
+  const admin = state.is_admin === true;
+  $("circles-tab").hidden = $("accounts-tab").hidden = !admin;
+  if (admin) {
+    loadCircleEditor();
+    loadAccountEditor();
+  }
+  showSettingsTab(!admin && ["circles", "accounts"].includes(tab) ? "evaluation" : tab || "evaluation");
   $("tracker-page").hidden = true;
   $("modal").hidden = false;
   $("modalTitle").setAttribute("tabindex", "-1");

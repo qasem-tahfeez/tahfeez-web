@@ -16,7 +16,11 @@ RECORD_FIELDS = ("students", "records", "date_criteria", "criteria_schedule", "n
                  "recitation_schedule", "recitation_history", "recited", "recitation_due", "closed_days", "evaluation_enabled", "custom_criteria")
 SCORE_ACTIONS = {"save_record", "clear_record", "save_note", "save_attendance",
                  "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "save_attendance_batch", "set_day_closed", "undo_update"}
-MANAGEMENT_ACTIONS = {"save_circle", "save_user", "set_evaluation_enabled"}
+CIRCLE_SETTINGS_ACTIONS = {
+    "add_student", "add_students", "archive_student", "restore_student", "delete_student",
+    "save_weekdays", "save_recitation_days", "set_criteria", "set_evaluation_enabled",
+}
+MANAGEMENT_ACTIONS = {"save_circle", "save_user"}
 
 
 class AccessError(Exception):
@@ -82,6 +86,7 @@ def public_state(state, actor, requested):
     circle = without_closed_days(circle)
     response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
     response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
+    response["can_manage_circle"] = True
     response["needs_onboarding"] = actor["admin"] and needs_onboarding(state)
     if actor["admin"]:
         response["accounts"] = [public_account(name, account)
@@ -93,18 +98,21 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
     if not isinstance(payload, dict):
         raise ValueError("الطلب غير صحيح.")
     action = payload.get("action")
-    if action not in MANAGEMENT_ACTIONS:
-        if not actor["admin"] and (not actor["can_score"] or action not in SCORE_ACTIONS):
-            raise AccessError(403, "هذه العملية تتطلب صلاحية من المدير.")
-        return apply_score_action(selected, payload, edited_by=actor["username"])
-    if not actor["admin"]:
-        raise AccessError(403, "إدارة الحلقات والمستخدمين متاحة للمدير فقط.")
+    if not isinstance(action, str):
+        raise ValueError("الأمر غير معروف.")
     if action == "set_evaluation_enabled":
         enabled = payload.get("enabled")
         if type(enabled) is not bool:
             raise ValueError("اختر حالة نظام النقاط.")
         selected["evaluation_enabled"] = enabled
         return None
+    if action not in MANAGEMENT_ACTIONS:
+        if (not actor["admin"] and action not in CIRCLE_SETTINGS_ACTIONS
+                and (not actor["can_score"] or action not in SCORE_ACTIONS)):
+            raise AccessError(403, "هذه العملية تتطلب صلاحية تسجيل من المدير.")
+        return apply_score_action(selected, payload, edited_by=actor["username"])
+    if not actor["admin"]:
+        raise AccessError(403, "إدارة الحلقات والمستخدمين متاحة للمدير فقط.")
     if action == "save_circle":
         name = payload.get("name")
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
