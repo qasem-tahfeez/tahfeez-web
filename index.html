@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=workspace-2" />
+    <link rel="stylesheet" href="/assets/styles.css?v=workspace-3" />
     <script type="module" src="/assets/app.js?v=circle-access-1"></script>
   </head>
   <body>
@@ -234,12 +234,10 @@
           </svg>
           <div class="workspace-heading row">
             <h1 id="title">تقييم الطلاب</h1>
-            <div class="row circle-bar">
-          <div class="row">
-            <label for="active-circle">الحلقة</label
-            ><select id="active-circle"></select>
-          </div>
-        </div>
+            <label class="circle-bar date row" for="active-circle">
+              <span>الحلقة</span>
+              <select id="active-circle"></select>
+            </label>
           </div>
           <div class="week row">
             <button id="prev-week" aria-label="الأسبوع السابق">

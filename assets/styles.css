@@ -1402,12 +1402,33 @@ header nav button[aria-pressed="true"] {
 .workspace-heading .circle-bar {
   margin: 0;
 }
-.workspace-heading .circle-bar label {
-  color: #f5fffa;
+.workspace-heading .circle-bar {
+  gap: 8px;
+  max-width: 100%;
 }
-.workspace-heading select {
-  min-height: 40px;
-  color: #16473a;
+.workspace-heading .circle-bar > span {
+  color: #dcf3e9;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.workspace-heading .circle-bar select {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  color-scheme: dark;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.workspace-heading .circle-bar select:focus-visible {
+  outline: none;
+}
+.workspace-heading .circle-bar option {
+  background: white;
+  color: var(--green);
+  color-scheme: light;
 }
 .week {
   flex-wrap: wrap;
@@ -1441,8 +1462,9 @@ header nav button[aria-pressed="true"] {
     inset-block-start: 0;
     height: 100dvh;
     border: 0;
-    border-inline-end: 1px solid var(--line);
-    box-shadow: none;
+    border-inline-end: 1px solid #bdd6c9;
+    background: linear-gradient(165deg, #e2f2eb, #f1f7f3 62%, #e8f2ed);
+    box-shadow: 0 0 20px #1243330c;
   }
   header .wrap {
     width: 100%;
@@ -1457,7 +1479,8 @@ header nav button[aria-pressed="true"] {
   }
   header .brand {
     margin: 0;
-    padding-inline: 4px;
+    padding: 0 4px 15px;
+    border-block-end: 1px solid #c3dacd;
     font-size: 20px;
   }
   header nav {
@@ -1474,10 +1497,18 @@ header nav button[aria-pressed="true"] {
     text-align: start;
     padding-inline: 12px;
   }
+  header nav button:not([aria-pressed="true"]) {
+    color: #245948;
+  }
+  header nav button:not([aria-pressed="true"]):hover {
+    background: #d1e8dd;
+  }
   .header-actions {
     flex-direction: column;
     align-items: stretch;
     margin: auto 0 0;
+    padding-block-start: 12px;
+    border-block-start: 1px solid #c3dacd;
   }
   #logout {
     margin: -12px 0 0;
