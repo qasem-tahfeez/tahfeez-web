@@ -341,7 +341,7 @@ dialog {
 dialog::backdrop {
   background: #062e2480;
 }
-form input {
+form input:not([type="checkbox"], [type="radio"]) {
   width: 100%;
   margin: 14px 0;
 }
@@ -402,6 +402,28 @@ form button.primary {
   border: 1px solid var(--line);
   padding: clamp(12px, 2vw, 22px);
   border-radius: 14px;
+}
+#evaluation-form h3 {
+  margin: 0 0 12px;
+}
+.evaluation-option {
+  justify-content: flex-start;
+  width: fit-content;
+  min-height: 44px;
+  max-width: 100%;
+  cursor: pointer;
+}
+.evaluation-option input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--green);
+}
+#evaluation-form > .primary {
+  width: auto;
+  min-height: 44px;
+  margin-top: 14px;
 }
 .settings-tabs button {
   min-height: 44px;

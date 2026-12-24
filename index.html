@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=1"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=workspace-3" />
+    <link rel="stylesheet" href="/assets/styles.css?v=settings-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=1" />
     <script type="module" src="/assets/app.js?v=appearance-1"></script>
   </head>
@@ -495,11 +495,13 @@
         </section>
         <form id="evaluation-form" hidden>
           <h3>نظام النقاط لهذه الحلقة</h3>
-          <label class="row repeat">
-            <input type="checkbox" id="evaluation-enabled" />
-            تفعيل تقييم الطلاب بالنقاط
+          <label class="evaluation-option row">
+            <input type="checkbox" id="evaluation-enabled" aria-describedby="evaluation-help" />
+            <span>تفعيل تقييم الطلاب بالنقاط</span>
           </label>
-          <p class="muted">الحلقات الجديدة تبدأ بسجل حضور وغياب. بعد التفعيل اختر بنود التقييم لكل يوم من أيام الحلقة.</p>
+          <p id="evaluation-help" class="muted">
+            بعد التفعيل، اختَر بنود التقييم لكل يوم من أيام الحلقة.
+          </p>
           <button class="primary">حفظ نظام النقاط</button>
         </form>
         <form id="criteria-form">
