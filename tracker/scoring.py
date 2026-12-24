@@ -225,7 +225,7 @@ def save_attendance_batch(state, day, entries):
         sid, before, after = item.get("id"), item.get("before"), item.get("after")
         if (not isinstance(sid, str) or sid not in active or sid in seen
                 or before not in ("", "present", "absent", "excused")
-                or after not in ("present", "absent")):
+                or after not in ("", "present", "absent")):
             raise ValueError("بيانات الحضور غير صحيحة.")
         seen.add(sid)
         if current.get(sid, "") == after:

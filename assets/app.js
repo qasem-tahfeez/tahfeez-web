@@ -560,6 +560,8 @@ function openDayTools(batch) {
   $("day-tools-error").textContent = "";
   const body = $("day-tools-body");
   const save = $("batch-present-save");
+  const clear = $("batch-clear");
+  clear.hidden = !batch;
   save.hidden = !batch || !students.length;
   if (batch) {
     const previous = new Map(students.map(({ id }) => [id, attendanceFor(selected, id)]));
@@ -581,6 +583,13 @@ function openDayTools(batch) {
       };
       body.onchange();
     }
+    const recorded = [...previous].filter(([, status]) => status);
+    clear.disabled = !recorded.length;
+    clear.onclick = async () => {
+      if (!confirm(`إزالة تسجيل الحضور لـ ${recorded.length} طالب في هذه الحلقة بتاريخ ${date}؟ تبقى النقاط والتسميع محفوظين.`)) return;
+      const entries = recorded.map(([id, before]) => ({ id, before, after: "" }));
+      if (await act({ action: "save_attendance_batch", date, entries })) dialog.close();
+    };
     save.onclick = async () => {
       const entries = choices.map(({ value: id, checked }) => ({
         id, before: previous.get(id), after: checked ? "present" : "absent",
