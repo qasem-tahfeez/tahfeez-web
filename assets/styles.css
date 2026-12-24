@@ -87,17 +87,19 @@ svg {
 }
 nav {
   display: flex;
-  gap: 26px;
+  gap: clamp(6px, 1vw, 16px);
 }
 nav button {
   height: 78px;
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
-  padding: 0 6px;
+  padding: 0 10px;
   color: var(--gray);
 }
 nav [aria-pressed="true"] {
+  background: linear-gradient(to top, var(--mint), transparent 85%);
+  font-weight: 700;
   border-color: var(--green);
   color: var(--green);
 }
@@ -203,6 +205,7 @@ h1 {
   overflow: hidden;
 }
 .tools {
+  background: linear-gradient(100deg, #f4faf6, white 65%);
   padding: 21px 24px;
   flex-wrap: wrap;
 }
@@ -637,12 +640,22 @@ form button.primary {
   #daily tbody {
     display: block;
   }
+  #daily tbody {
+    padding: 10px;
+    background: #f3f7f4;
+  }
   #daily tr {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: white;
+    box-shadow: 0 2px 6px #123c2908;
     display: grid;
     grid-template-columns: 1fr auto;
     padding: 14px;
-    border-top: 1px solid var(--line);
-    gap: 7px;
+    gap: 10px;
+  }
+  #daily tr + tr {
+    margin-top: 10px;
   }
   #daily td {
     padding: 0;
@@ -802,9 +815,13 @@ dialog {
   }
   nav {
     grid-area: nav;
+    flex-wrap: wrap;
   }
   nav button {
-    height: 44px;
+    flex: 1 1 90px;
+    min-width: 0;
+    height: auto;
+    min-height: 44px;
   }
 }
 @keyframes surface-in {
@@ -1166,4 +1183,11 @@ dialog {
 }
 .repeated-homework button {
   min-height: 44px;
+}
+
+@media (hover: hover) and (min-width: 851px) {
+  #daily tbody tr:hover,
+  #daily tbody tr:focus-within {
+    background: #f4faf6;
+  }
 }
