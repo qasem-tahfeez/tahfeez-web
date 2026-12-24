@@ -1,5 +1,8 @@
 """Editable parent messages built from one circle's confirmed monthly records."""
 
+from .schedule import without_closed_days
+
+
 def days_phrase(n, single, dual, plural):
     if n == 1:
         return single
@@ -9,6 +12,7 @@ def days_phrase(n, single, dual, plural):
 
 
 def monthly_messages(state, month):
+    state = without_closed_days(state)
     period = "\\".join(reversed(month.split("-")))
     attendance = [f"السلام عليكم ورحمة الله وبركاته....\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق حضور الطلاب خلال شهر {period}*، وذلك بهدف متابعة الالتزام بالحضور وتشجيع أبنائنا على المواظبة والاستمرار.\n\n*📋 الحضور والغياب المسجّل:*"]
     recitation = [f"السلام عليكم ورحمة الله وبركاته ...\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق إنجاز الطلاب خلال شهر {period} في التسميع*، وذلك بهدف متابعة مستوى الحفظ وتشجيع أبنائنا على الاستمرار والاجتهاد.\n\n*إنجاز الطلاب:*"]

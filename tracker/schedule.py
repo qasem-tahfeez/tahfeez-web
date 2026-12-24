@@ -24,8 +24,24 @@ def recitation_days(state, day):
     return sorted(set(schedule.get(latest, [2])) & set(active_days(state, day)))
 
 
+def without_closed_days(state):
+    """Return the reporting view while keeping the original records intact."""
+    closed = state.get("closed_days", {})
+    if not closed:
+        return state
+    view = dict(state)
+    for field in ("records", "attendance", "notes", "score_edits", "recited",
+                  "homework", "homework_progress", "recitation_history", "recitation_due"):
+        if field in view:
+            view[field] = {key: value for key, value in view[field].items() if key not in closed}
+    if "recitation_due" in view:
+        view["recitation_due"] = {day: {sid: due for sid, due in entries.items() if due not in closed}
+                                  for day, entries in view["recitation_due"].items()}
+    return view
+
+
 def is_recitation_day(state, day):
-    return (day.weekday() - 5) % 7 in recitation_days(state, day)
+    return day.isoformat() not in state.get("closed_days", {}) and (day.weekday() - 5) % 7 in recitation_days(state, day)
 
 
 def next_recitation_day(state, day):
@@ -35,10 +51,12 @@ def next_recitation_day(state, day):
     for field in ("recitation_schedule", "week_schedule"):
         candidates.update(date.fromisoformat(key) for key in state.get(field, {})
                           if key > saturday.isoformat())
+    for key in state.get("closed_days", {}):
+        candidates.add(week_start(date.fromisoformat(key)) + timedelta(days=7))
     for week in sorted(candidates):
         for offset in recitation_days(state, week):
             due = week + timedelta(days=offset)
-            if due > day:
+            if due > day and is_recitation_day(state, due):
                 return due
     return None
 
@@ -56,4 +74,4 @@ def week_offsets(state, start):
         if any(state.get(field, {}).get((start + timedelta(days=i)).isoformat())
                for field in ("records", "attendance", "notes", "score_edits"))
     )
-    return sorted(offsets)
+    return sorted(i for i in offsets if (start + timedelta(days=i)).isoformat() not in state.get("closed_days", {}))

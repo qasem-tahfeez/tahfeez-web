@@ -8,7 +8,7 @@ from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-from .schedule import DAYS, active_days, recorded_day_keys, week_offsets, week_start
+from .schedule import DAYS, active_days, recorded_day_keys, week_offsets, week_start, without_closed_days
 from .scoring import (
     ATTENDANCE_LABELS, ITEMS, RECITATION_ITEMS, criteria_for, daily_score, scoring_blocked,
 )
@@ -120,6 +120,7 @@ def requested_month(path):
 
 def monthly_workbook_bytes(state, month, circle_name):
     """Summarize attendance and count available points on evaluated days only."""
+    state = without_closed_days(state)
     rows = [["الطالب", "حاضر", "غائب", "بعذر", "النقاط", "النقاط المتاحة", "نسبة النقاط (%)", "نسبة الحضور (%)"]]
     records = state["records"]
     attendance = state.get("attendance", {})
@@ -190,6 +191,7 @@ def daily_sheet(state, only_week):
 
 def workbook_bytes(state, only_week=None):
     """Generate an XLSX for one circle, optionally limited to one week."""
+    state = without_closed_days(state)
     daily, daily_widths, participants = daily_sheet(state, only_week)
     columns = report_offsets(state, report_weeks(state, only_week))
     weekly = [["بداية الأسبوع", "الطالب", *[DAYS[i] for i in columns],

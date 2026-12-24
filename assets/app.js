@@ -109,6 +109,7 @@ function recitationDays(day) {
     activeDays(day).includes(offset),
   );
 }
+const isClosed = (day) => Boolean(state.closed_days?.[iso(day)]);
 function recitationRecordSources() {
   return [state.notes, state.homework, state.recited, state.recitation_due];
 }
@@ -124,8 +125,8 @@ function recitationOffsets(saturday) {
   const sources = recitationRecordSources();
   return DAYS.map((_, offset) => offset).filter(
     (offset) =>
-      scheduled.includes(offset) ||
-      hasRecordedRecitation(iso(plus(saturday, offset)), sources),
+      !isClosed(plus(saturday, offset)) && (scheduled.includes(offset) ||
+      hasRecordedRecitation(iso(plus(saturday, offset)), sources)),
   );
 }
 // Jump to schedule boundaries when an interval has no recitation days.
@@ -155,7 +156,7 @@ function previousRecitationDate(day) {
       dates.add(iso(plus(week, offset)));
   }
   return [...dates]
-    .filter((candidate) => candidate < date)
+    .filter((candidate) => candidate < date && !state.closed_days?.[candidate])
     .sort()
     .at(-1);
 }
@@ -167,10 +168,11 @@ function nextRecitationDate(day) {
     for (const key of Object.keys(schedule || {}))
       if (key > first) weeks.add(key);
   }
+  for (const day of Object.keys(state.closed_days || {})) weeks.add(iso(plus(start(parse(day)), 7)));
   for (const key of [...weeks].sort()) {
     for (const offset of recitationDays(parse(key))) {
       const date = plus(parse(key), offset);
-      if (iso(date) > iso(day)) return date;
+      if (iso(date) > iso(day) && !isClosed(date)) return date;
     }
   }
   return null;
@@ -596,9 +598,22 @@ function openDayTools(batch) {
   const body = $("day-tools-body");
   const save = $("batch-present-save");
   const clear = $("batch-clear");
-  clear.hidden = !batch;
-  save.hidden = !batch || !students.length;
+  const closed = isClosed(selected);
+  const toggle = $("batch-day-closed");
+  toggle.hidden = !batch;
+  clear.hidden = !batch || closed;
+  save.hidden = !batch || closed || !students.length;
   if (batch) {
+    toggle.textContent = closed ? "إعادة فتح اليوم" : "فش مركز اليوم";
+    toggle.onclick = async () => {
+      const message = closed ? "إعادة فتح اليوم وإظهار تسجيلاته؟" : "استبعاد هذا اليوم من الحضور والتقييم والتسميع لهذه الحلقة؟";
+      if (confirm(message) && await act({ action: "set_day_closed", date, closed: !closed })) dialog.close();
+    };
+  }
+  if (batch && closed) {
+    body.innerHTML = "<p>فش مركز اليوم. تسجيلات هذا اليوم مستبعدة من السجل والتقارير.</p>";
+    body.onchange = null;
+  } else if (batch) {
     const previous = new Map(students.map(({ id }) => [id, attendanceFor(selected, id)]));
     body.innerHTML = students.length
       ? `<p>المحدّد حاضر، وغير المحدّد غائب، حتى لو كان مسجّلًا بعذر.</p>
@@ -970,7 +985,8 @@ function render() {
   const isRecitation = recitationDays(selected).includes(idx);
   const dayOpen =
     activeDays(selected).includes(idx) && (!recitation || isRecitation);
-  const editable = canEditDay(selected) && dayOpen;
+  const closed = isClosed(selected);
+  const editable = canEditDay(selected) && dayOpen && !closed;
   const active = state.students.filter((student) => !student.archived);
   $("active-circle").replaceChildren(
     ...Object.entries(state.circles).map(([id, name]) => new Option(name, id)),
@@ -998,8 +1014,8 @@ function render() {
   recitationView.refreshSaveAll();
   $("monthly-open").hidden = recitation;
   $("attendance-batch").hidden =
-    weekly || recitation || !editable || !active.length;
-  $("day-review").hidden = weekly || recitation || !active.length;
+    weekly || recitation || !canEditDay(selected) || !dayOpen;
+  $("day-review").hidden = weekly || recitation || closed || !active.length;
   $("pending-only").hidden = weekly || recitation || !dayOpen;
   $("pending-only").setAttribute("aria-pressed", pendingOnly);
   $("week-date").value = iso(selected);
@@ -1013,13 +1029,15 @@ function render() {
       ? "التسميع (الحفظ)"
       : "تقييم الطلاب";
   $("days").hidden = weekly || emptyRecitation;
-  $("daily").hidden = weekly || recitation;
+  $("daily").hidden = weekly || recitation || closed;
   $("recitation-entries").hidden = !recitation || emptyRecitation;
   $("recitation-empty").hidden = !emptyRecitation;
   $("weekly").hidden = !weekly;
   $("heading").textContent = weekly
     ? "نتائج الأسبوع"
-    : recitation
+    : closed
+      ? "فش مركز اليوم"
+      : recitation
       ? emptyRecitation
         ? "التسميع لهذا الأسبوع"
         : "تسميع " + format(selected)
@@ -1028,9 +1046,9 @@ function render() {
         " · " +
         items.length +
         " نقاط";
-  $("progress").hidden = recitation;
+  $("progress").hidden = recitation || closed;
   $("progress").innerHTML = weekly
-    ? `المجموع من ${offsets.reduce((sum, i) => sum + criteriaFor(plus(s, i)).length, 0)} نقطة`
+    ? `المجموع من ${offsets.filter(i => !isClosed(plus(s, i))).reduce((sum, i) => sum + criteriaFor(plus(s, i)).length, 0)} نقطة`
     : `تم تقييم ${done} من ${eligible.length}<span class="progress"><i style="width:${eligible.length ? (100 * done) / eligible.length : 0}%"></i></span>`;
   $("hint").textContent = recitation
     ? ""
@@ -1074,7 +1092,7 @@ function render() {
     });
   }
   renderRoster();
-  renderWeeklyTable(s, evaluationOffsets, empty);
+  renderWeeklyTable(s, evaluationOffsets.filter(i => !isClosed(plus(s, i))), empty);
   document.querySelectorAll("[data-history]").forEach((button) => {
     button.onclick = () => openHistory(button.dataset.history);
   });

@@ -344,7 +344,9 @@ def validate_recitation_entry(state, day, student_id, payload, next_due):
         ):
             raise ValueError("اكتب كل حقل في سطر واحد بحد أقصى 300 حرف.")
     key = day.isoformat()
-    due = state.get("recitation_due", {}).get(key, {}).get(student_id) or next_due
+    due = state.get("recitation_due", {}).get(key, {}).get(student_id)
+    if not due or due in state.get("closed_days", {}):
+        due = next_due
     if due != payload.get("due"):
         raise ValueError("تغيّر موعد الواجب. حدّث الصفحة قبل الحفظ.")
     if required.strip() and not due:
@@ -403,7 +405,7 @@ def save_homework_progress(state, day, student_id, status):
 
     if status in ("missed", "weak"):
         due = state.get("recitation_due", {}).get(day, {}).get(student_id)
-        if not due:
+        if not due or due in state.get("closed_days", {}):
             target = next_recitation_day(state, date.fromisoformat(day))
             due = target.isoformat() if target else None
         if not due:
@@ -449,6 +451,29 @@ def apply_action(state, payload, edited_by=None):
     action = payload.get("action")
     if action in STUDENT_ACTIONS:
         return update_student_list(state, action, payload)
+    if action == "set_day_closed":
+        day = parse_action_day(payload.get("date", ""))
+        closed = payload.get("closed")
+        if type(closed) is not bool or (day.weekday() - 5) % 7 not in active_days(state, day):
+            raise ValueError("اختر يومًا متاحًا للحلقة.")
+        key = day.isoformat()
+        days = state.setdefault("closed_days", {})
+        if closed == (key in days):
+            return None
+        absentees = [
+            student["id"] for student in state["students"]
+            if not student.get("archived")
+            and state.get("attendance", {}).get(key, {}).get(student["id"]) == "absent"
+        ]
+        if closed:
+            for sid in absentees:
+                update_absence_homework(state, day, sid, "")
+            days[key] = True
+        else:
+            days.pop(key)
+            for sid in absentees:
+                update_absence_homework(state, day, sid, "absent")
+        return None
     if action not in DATED_ACTIONS:
         raise ValueError("الأمر غير معروف.")
 
@@ -466,6 +491,8 @@ def apply_action(state, payload, edited_by=None):
     if (day.weekday() - 5) % 7 not in active_days(state, day):
         raise ValueError("هذا اليوم غير متاح للحضور والتقييم في هذه الحلقة.")
     key = day.isoformat()
+    if key in state.get("closed_days", {}):
+        raise ValueError("فش مركز اليوم. افتح اليوم قبل التسجيل.")
     if action == "save_attendance_batch":
         return save_attendance_batch(state, key, payload.get("entries"))
     if action == "save_present_batch":

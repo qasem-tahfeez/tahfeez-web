@@ -7,13 +7,15 @@ import re
 from secrets import token_bytes
 from uuid import uuid4
 
+from .schedule import without_closed_days
+
 
 DEFAULT_CIRCLE = "default"
 RECORD_FIELDS = ("students", "records", "date_criteria", "criteria_schedule", "notes",
                  "attendance", "score_edits", "week_schedule", "homework", "homework_progress",
-                 "recitation_schedule", "recitation_history", "recited", "recitation_due")
+                 "recitation_schedule", "recitation_history", "recited", "recitation_due", "closed_days")
 SCORE_ACTIONS = {"save_record", "clear_record", "save_note", "save_attendance",
-                 "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "save_attendance_batch", "undo_update"}
+                 "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "save_attendance_batch", "set_day_closed", "undo_update"}
 MANAGEMENT_ACTIONS = {"save_circle", "save_user"}
 
 
@@ -72,6 +74,7 @@ def public_account(username, account):
 
 def public_state(state, actor, requested):
     key, circle, allowed = select_circle(state, actor, requested)
+    circle = without_closed_days(circle)
     response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
     response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
     if actor["admin"]:
