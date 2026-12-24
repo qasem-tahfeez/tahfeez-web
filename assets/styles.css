@@ -962,6 +962,16 @@ dialog {
 #day-tools {
   width: min(490px, 94%);
 }
+#batch-day-closed {
+  min-height: 44px;
+  background: #fff5df;
+  border-color: #c9a252;
+  color: #674209;
+  font-weight: 700;
+}
+#batch-day-closed:hover {
+  background: #fbe9bd;
+}
 #day-tools-body {
   margin-block: 12px;
 }
