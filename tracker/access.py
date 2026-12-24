@@ -1,0 +1,143 @@
+"""Circle selection and account permissions shared by both deployments."""
+
+import base64
+from hashlib import pbkdf2_hmac
+from hmac import compare_digest
+import re
+from secrets import token_bytes
+from uuid import uuid4
+
+
+DEFAULT_CIRCLE = "default"
+RECORD_FIELDS = ("students", "records", "date_criteria", "criteria_schedule", "notes",
+                 "attendance", "score_edits", "week_schedule", "homework", "homework_progress",
+                 "recitation_schedule", "recitation_history", "recited", "recitation_due")
+SCORE_ACTIONS = {"save_record", "clear_record", "save_note", "save_attendance",
+                 "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "undo_update"}
+MANAGEMENT_ACTIONS = {"save_circle", "save_user"}
+
+
+class AccessError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def circle_names(state):
+    return {
+        DEFAULT_CIRCLE: state.get("default_circle_name", "الحلقة الرئيسية"),
+        **{key: circle["name"] for key, circle in state.get("circles", {}).items()},
+    }
+
+
+def authenticate(state, header, owner, secret):
+    if secret is None:
+        return {"username": owner, "admin": True, "can_score": True}
+    try:
+        scheme, encoded = header.split(" ", 1)
+        if scheme.lower() != "basic":
+            raise ValueError()
+        username, supplied = base64.b64decode(encoded, validate=True).decode("utf-8").split(":", 1)
+    except ValueError:
+        raise AccessError(401, "بيانات الدخول غير صحيحة.")
+    if username == owner and compare_digest(supplied.encode(), secret.encode()):
+        return {"username": owner, "admin": True, "can_score": True}
+    account = state.get("accounts", {}).get(username.lower())
+    if account and account["enabled"] and len(supplied) <= 128:
+        digest = password_digest(supplied, bytes.fromhex(account["salt"]))
+        if compare_digest(digest, account["digest"]):
+            return {"username": username.lower(), "admin": False,
+                    "can_score": account["can_score"], "circles": account["circles"]}
+    raise AccessError(401, "بيانات الدخول غير صحيحة.")
+
+
+def password_digest(password, salt):
+    return pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 600_000).hex()
+
+
+def select_circle(state, actor, requested):
+    names = circle_names(state)
+    allowed = {key: name for key, name in names.items()
+               if actor["admin"] or key in actor["circles"]}
+    if not allowed or (requested and requested not in allowed):
+        raise AccessError(403, "لا تملك صلاحية الوصول إلى هذه الحلقة.")
+    key = requested or next(iter(allowed))
+    circle = state if key == DEFAULT_CIRCLE else state["circles"][key]
+    return key, circle, allowed
+
+
+def public_account(username, account):
+    return {"username": username, **{key: account[key] for key in ("enabled", "can_score", "circles")}}
+
+
+def public_state(state, actor, requested):
+    key, circle, allowed = select_circle(state, actor, requested)
+    response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
+    response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
+    if actor["admin"]:
+        response["accounts"] = [public_account(name, account)
+                                for name, account in sorted(state.get("accounts", {}).items())]
+    return response
+
+
+def apply_access_action(state, actor, selected, payload, apply_score_action):
+    if not isinstance(payload, dict):
+        raise ValueError("الطلب غير صحيح.")
+    action = payload.get("action")
+    if action not in MANAGEMENT_ACTIONS:
+        if not actor["admin"] and (not actor["can_score"] or action not in SCORE_ACTIONS):
+            raise AccessError(403, "هذه العملية تتطلب صلاحية من المدير.")
+        return apply_score_action(selected, payload, edited_by=actor["username"])
+    if not actor["admin"]:
+        raise AccessError(403, "إدارة الحلقات والمستخدمين متاحة للمدير فقط.")
+    if action == "save_circle":
+        name = payload.get("name")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+            raise ValueError("أدخل اسم الحلقة، بحد أقصى 80 حرفًا.")
+        name = name.strip()
+        circles = state.setdefault("circles", {})
+        key = payload.get("id")
+        names = circle_names(state)
+        if key is not None and (not isinstance(key, str) or key not in names):
+            raise ValueError("الحلقة غير موجودة.")
+        if any(name == existing and existing_id != key for existing_id, existing in names.items()):
+            raise ValueError("اسم الحلقة موجود بالفعل.")
+        if key == DEFAULT_CIRCLE:
+            state["default_circle_name"] = name
+        elif key:
+            circles[key]["name"] = name
+        else:
+            circles[uuid4().hex] = {"name": name, "students": [], "records": {}}
+        return
+
+    username = payload.get("username")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{2,40}", username):
+        raise ValueError("اسم المستخدم من 2 إلى 40 حرفًا إنجليزيًا أو رقمًا أو نقطة أو شرطة.")
+    username = username.lower()
+    if username == actor["username"].lower():
+        raise ValueError("اسم المدير محجوز.")
+    permissions = payload.get("circles")
+    names = circle_names(state)
+    if not isinstance(permissions, list) or not permissions or any(
+        not isinstance(key, str) or key not in names for key in permissions
+    ):
+        raise ValueError("اختر حلقة واحدة على الأقل.")
+    accounts = state.setdefault("accounts", {})
+    previous = accounts.get(username)
+    if payload.get("create") is True and previous is not None:
+        raise ValueError("اسم المستخدم موجود بالفعل.")
+    if payload.get("create") is not True and previous is None:
+        raise ValueError("المستخدم غير موجود.")
+    password = payload.get("password", "")
+    if not isinstance(password, str) or ((password or previous is None) and not 8 <= len(password) <= 128):
+        raise ValueError("أدخل كلمة مرور من 8 إلى 128 حرفًا.")
+    credentials = previous or {}
+    if password:
+        salt = token_bytes(16)
+        credentials = {"salt": salt.hex(), "digest": password_digest(password, salt)}
+    accounts[username] = {
+        "salt": credentials["salt"], "digest": credentials["digest"],
+        "enabled": payload.get("enabled") is True,
+        "can_score": payload.get("can_score") is True,
+        "circles": list(dict.fromkeys(permissions)),
+    }

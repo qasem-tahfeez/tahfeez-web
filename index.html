@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>سجلّ التحفيظ | تقييم الطلاب</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+    <script type="module" src="/assets/app.js"></script>
+  </head>
+  <body>
+    <section id="login" hidden>
+      <form id="login-form" class="login-card">
+        <h1>تسجيل الدخول</h1>
+        <label for="login-user">اسم المستخدم</label>
+        <input
+          id="login-user"
+          autocomplete="username"
+          autocapitalize="none"
+          required
+        />
+        <label for="login-password">كلمة المرور</label>
+        <input
+          id="login-password"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+        <button id="login-submit" class="primary">دخول</button>
+        <p id="login-error" class="danger" role="alert"></p>
+      </form>
+    </section>
+    <div id="app">
+      <header>
+        <div class="wrap row">
+          <div class="brand row">
+            <svg width="42" height="44" viewBox="0 0 42 44">
+              <path
+                fill="#10644d"
+                d="M2 12Q13 12 20 18V40Q13 34 2 34M40 12Q29 12 22 18V40Q29 34 40 34"
+              />
+              <path
+                fill="#dfac4f"
+                d="M21 0Q22 8 30 9Q22 10 21 17Q20 10 12 9Q20 8 21 0"
+              /></svg
+            >سجلّ التحفيظ
+          </div>
+          <nav aria-label="التنقّل الرئيسي">
+            <button id="todayTab" aria-pressed="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1" />
+              </svg>
+              التقييم اليومي</button
+            ><button id="weekTab" aria-pressed="false">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v6m-5 0h10"
+                />
+              </svg>
+              الترتيب الأسبوعي
+            </button>
+            <button id="recitationTab" aria-pressed="false">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2c3-2 6-2 10-2V4c-4 0-7 0-10 2Zm0 0v15"
+                />
+              </svg>
+              التسميع (الحفظ)
+            </button>
+          </nav>
+          <div class="header-actions">
+            <button id="download">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5" />
+              </svg>
+              تنزيل Excel
+            </button>
+            <button id="settings" hidden>
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M3 6h7m4 0h7M3 18h11m4 0h3" />
+                <circle cx="12" cy="6" r="2" />
+                <circle cx="16" cy="18" r="2" />
+              </svg>
+              الإعدادات
+            </button>
+          </div>
+          <button
+            id="logout"
+            class="plain"
+            aria-label="تسجيل الخروج"
+            title="تسجيل الخروج"
+            hidden
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M10 4h9v16h-9m3-8H3m4-4-4 4 4 4" />
+            </svg>
+            <span>تسجيل الخروج</span>
+          </button>
+        </div>
+      </header>
+      <main class="wrap">
+        <div class="row circle-bar">
+          <div class="row">
+            <label for="active-circle">الحلقة</label
+            ><select id="active-circle"></select>
+          </div>
+        </div>
+        <section class="hero">
+          <svg
+            class="scene"
+            viewBox="0 0 575 154"
+            preserveAspectRatio="xMinYMax meet"
+            aria-hidden="true"
+          >
+            <defs>
+              <path
+                id="star"
+                d="M0 -6Q1 0 5 0Q1 0 0 6Q-1 0 -5 0Q-1 0 0 -6"
+                fill="#ffe2a1"
+              />
+              <g id="tower">
+                <path
+                  d="M0 0V-81H-4L-6 -88H0V-105L6 -125L12 -105V-88H18L16 -81H12V0Z"
+                />
+                <path d="M6 -100v11" stroke="#ecc881" stroke-width="3" />
+              </g>
+              <g id="dome">
+                <path d="M-41 0V-40Q-53 -71 0 -94Q53 -71 41 -40V0Z" />
+                <path d="M0 -89V-103" stroke="currentColor" stroke-width="2" />
+                <circle cy="-105" r="3" fill="#fbd58c" />
+              </g>
+            </defs>
+            <circle cx="204" cy="53" r="92" fill="#fff" opacity=".035" />
+            <circle
+              cx="204"
+              cy="53"
+              r="73"
+              stroke="#ffe2aa"
+              stroke-opacity=".22"
+              fill="none"
+            />
+            <path
+              fill="#ffe4aa"
+              d="M217 19A23 23 0 1 0 231 54A28 28 0 1 1 217 19"
+            />
+            <use href="#star" x="226" y="31" />
+            <use href="#star" x="102" y="34" />
+            <use href="#star" x="377" y="38" />
+            <use href="#star" x="62" y="74" />
+            <path
+              stroke="#a9ddbb"
+              opacity=".45"
+              stroke-linecap="round"
+              stroke-width="3"
+              d="M32 21h1m95 40h1m38 -41h1m99 10h1m79 36h1m68 -11h1m47 36h1m-182 -37h1m-191 37h1"
+            />
+            <path
+              fill="#44977c"
+              d="M0 84Q104 131 170 95T345 106Q430 66 566 154H0"
+            />
+            <g fill="#17644f" color="#17644f">
+              <use href="#tower" transform="translate(92 152) scale(.78)" />
+              <use href="#dome" transform="translate(46 154) scale(.65)" />
+              <use href="#tower" transform="translate(389 154) scale(.6)" />
+            </g>
+            <g fill="#0b493e" color="#0b493e">
+              <use href="#tower" x="132" y="144" />
+              <use href="#tower" x="312" y="144" />
+              <use href="#dome" transform="translate(221 160) scale(.78)" />
+              <use href="#dome" transform="translate(169 160) scale(.46)" />
+              <use href="#dome" transform="translate(276 160) scale(.46)" />
+            </g>
+            <path
+              stroke="#edc788"
+              stroke-width="6"
+              stroke-linecap="round"
+              d="M202 140v-11m19 11v-11m19 11v-11m-71 12v-6m107 6v-6"
+            />
+            <path
+              fill="#083e34"
+              d="M0 111Q44 95 122 132T325 134Q414 101 510 154H0"
+            />
+          </svg>
+          <h1 id="title">تقييم الطلاب</h1>
+          <div class="week row">
+            <button id="prev-week" aria-label="الأسبوع السابق">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m9 5 7 7-7 7" />
+              </svg></button
+            ><label class="date row"
+              ><svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 5h18v16H3ZM3 10h18M7 3v4m10-4v4" />
+              </svg>
+              <span id="range"></span
+              ><input
+                id="week-date"
+                aria-label="اختيار التاريخ"
+                type="date" /></label
+            ><button id="next-week" aria-label="الأسبوع التالي">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m15 5-7 7 7 7" />
+              </svg></button
+            ><button id="now">اليوم</button>
+          </div>
+        </section>
+        <div id="days" class="days"></div>
+        <div id="error" role="alert"></div>
+        <section class="panel">
+          <div class="row between tools">
+            <div>
+              <h2 id="heading">سجلّ الطلاب</h2>
+              <div id="progress" class="row muted"></div>
+            </div>
+            <div class="row" id="filters">
+              <button id="recitation-save-all" class="primary" hidden>
+                حفظ كل البطاقات
+              </button>
+              <button id="recitation-export" hidden>استخراج</button>
+              <button id="monthly-open">التقرير الشهري</button>
+              <button id="attendance-batch" hidden>حضور جماعي</button>
+              <button id="day-review" hidden>ملخّص اليوم</button>
+              <button id="first-pending" class="pending-jump" hidden>
+                التالي غير المقيّم
+              </button>
+              <button id="pending-only" aria-pressed="false">
+                غير المقيّمين
+              </button>
+            </div>
+          </div>
+          <div class="student-search" id="student-search">
+            <label for="student-query">ابحث عن طالب</label>
+            <input
+              id="student-query"
+              type="search"
+              placeholder="اكتب اسم الطالب"
+              autocomplete="off"
+            />
+            <div
+              id="student-matches"
+              role="region"
+              aria-label="نتائج البحث"
+              hidden
+            ></div>
+          </div>
+          <div id="recitation-empty" class="empty" hidden>
+            ما في أيام تسميع مسجّلة أو محددة لهذا الأسبوع.
+          </div>
+          <section
+            id="repeated-homework"
+            class="repeated-homework"
+            aria-labelledby="repeated-homework-heading"
+            hidden
+          >
+            <h3 id="repeated-homework-heading">
+              مطلوب متكرر في جلستين متتاليتين
+            </h3>
+            <ul id="repeated-homework-list"></ul>
+          </section>
+          <div id="recitation-entries" class="recitation-entries" hidden></div>
+          <div id="daily"></div>
+          <div id="weekly" hidden></div>
+        </section>
+        <footer class="row between">
+          <span class="row"
+            ><svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7" />
+            </svg>
+            <span id="status" role="status">جارٍ التحميل…</span></span
+          ><span id="hint"></span>
+        </footer>
+      </main>
+      <aside id="undo-banner" class="undo-banner" hidden>
+        <span role="status">تم حفظ آخر تعديل</span>
+        <button id="undo-last">تراجع</button>
+      </aside>
+      <dialog
+        id="recitation-export-dialog"
+        aria-labelledby="recitation-export-title"
+      >
+        <div class="row between">
+          <h2 id="recitation-export-title">استخراج نص التسميع</h2>
+          <button id="recitation-export-close" class="plain">إغلاق</button>
+        </div>
+        <p id="recitation-export-drafts" class="muted" hidden>
+          النص يعرض الحقول المحفوظة فقط.
+        </p>
+        <div class="recitation-share">
+          <label for="recitation-share-required">المطلوب تسميعه</label>
+          <textarea id="recitation-share-required" rows="7" readonly></textarea>
+          <button data-copy-recitation="required">نسخ المطلوب</button>
+          <label for="recitation-share-actual">ما تم تسميعه</label>
+          <textarea id="recitation-share-actual" rows="7" readonly></textarea>
+          <button data-copy-recitation="actual">نسخ ما تم تسميعه</button>
+          <p id="recitation-copy-status" class="muted" role="status"></p>
+        </div>
+      </dialog>
+      <dialog id="monthly-report" aria-labelledby="monthly-title">
+        <div class="row between">
+          <h2 id="monthly-title">التقرير الشهري</h2>
+          <button id="monthly-close" class="plain">إغلاق</button>
+        </div>
+        <label for="report-month">الشهر</label>
+        <input id="report-month" type="month" required />
+        <p class="muted">
+          النسبة تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب.
+        </p>
+        <div id="monthly-body"></div>
+        <div class="row monthly-export">
+          <button id="monthly-download" class="primary" type="button">
+            تنزيل Excel
+          </button>
+        </div>
+        <p id="monthly-export-error" class="danger" role="alert"></p>
+      </dialog>
+      <dialog id="day-tools" aria-labelledby="day-tools-title">
+        <div class="row between">
+          <h2 id="day-tools-title"></h2>
+          <button id="day-tools-close" class="plain">إغلاق</button>
+        </div>
+        <div id="day-tools-body"></div>
+        <button id="batch-present-save" class="primary" hidden>
+          تسجيل حضور المحددين
+        </button>
+        <p id="day-tools-error" class="danger" role="alert"></p>
+      </dialog>
+      <dialog id="modal">
+        <div class="row between">
+          <h2 id="modalTitle"></h2>
+          <button class="plain" id="close" aria-label="إغلاق">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 5l14 14M5 19 19 5" />
+            </svg>
+          </button>
+        </div>
+        <div class="row settings-tabs">
+          <button id="criteria-tab" aria-pressed="true">بنود التقييم</button>
+          <button id="weekdays-tab" aria-pressed="false">أيام الحضور</button>
+          <button id="recitation-settings-tab" aria-pressed="false">
+            أيام التسميع
+          </button>
+          <button id="students-tab" aria-pressed="false">الطلاب</button>
+          <button id="circles-tab" aria-pressed="false">الحلقات</button>
+          <button id="accounts-tab" aria-pressed="false">المستخدمون</button>
+        </div>
+        <form id="criteria-form">
+          <label for="criteria-day">يوم التقييم</label>
+          <select id="criteria-day"></select>
+          <p class="muted">
+            كل بند يساوي نقطة. تعديل الاسم يبقي النقاط المسجّلة للبند.
+          </p>
+          <div id="criteria-fields"></div>
+          <button id="criteria-add" type="button">+ إضافة بند</button>
+          <label class="row repeat"
+            ><input id="criteria-repeat" type="checkbox" checked /> تكرار لهذا
+            اليوم في الأسابيع القادمة</label
+          >
+          <button class="primary">حفظ البنود</button>
+        </form>
+        <form id="weekdays-form" class="admin-form" hidden>
+          <p class="muted">
+            اختر الأيام المتاحة للحضور والتقييم. يسري التغيير من بداية الأسبوع
+            المعروض.
+          </p>
+          <fieldset class="account-circles">
+            <legend>أيام الحلقة</legend>
+            <div id="weekday-choices"></div>
+          </fieldset>
+          <button class="primary">حفظ الأيام</button>
+        </form>
+        <form id="recitation-settings-form" class="admin-form" hidden>
+          <p class="muted">
+            اختر أيام التسميع لهذه الحلقة من أيام الحضور. يسري التغيير من بداية
+            الأسبوع المعروض.
+          </p>
+          <fieldset class="account-circles">
+            <legend>أيام التسميع</legend>
+            <div id="recitation-choices"></div>
+          </fieldset>
+          <button class="primary">حفظ أيام التسميع</button>
+        </form>
+        <section id="students-settings" hidden>
+          <form id="add-form">
+            <input
+              id="student-name"
+              placeholder="اسم الطالب"
+              aria-label="اسم الطالب"
+              required
+              maxlength="100"
+            /><button class="primary">إضافة الطالب</button>
+          </form>
+          <details class="batch-add" id="student-batch">
+            <summary>إضافة طلاب دفعة واحدة</summary>
+            <form id="batch-form">
+              <label for="batch-names"
+                >الصق الأسماء، كل اسم في سطر (حتى 100 اسم).</label
+              >
+              <textarea
+                id="batch-names"
+                rows="5"
+                maxlength="22000"
+                required
+              ></textarea>
+              <button class="primary" type="submit">إضافة الأسماء</button>
+              <p id="batch-result" class="muted" role="status"></p>
+            </form>
+          </details>
+          <div id="roster"></div>
+        </section>
+        <form id="circle-form" class="admin-form" hidden>
+          <label for="circle-edit">اختيار حلقة</label>
+          <select id="circle-edit"></select>
+          <label for="circle-name">اسم الحلقة</label>
+          <input id="circle-name" maxlength="80" required />
+          <button class="primary">حفظ الحلقة</button>
+        </form>
+        <form id="account-form" class="admin-form" hidden>
+          <label for="account-edit">اختيار مستخدم</label>
+          <select id="account-edit"></select>
+          <label for="account-username">اسم المستخدم (بالإنجليزية)</label>
+          <input
+            id="account-username"
+            maxlength="40"
+            pattern="[A-Za-z0-9_.\-]{2,40}"
+            autocomplete="off"
+            required
+          />
+          <label for="account-password" id="account-password-label"
+            >كلمة المرور</label
+          >
+          <input
+            id="account-password"
+            type="password"
+            autocomplete="new-password"
+            minlength="8"
+            maxlength="128"
+          />
+          <fieldset class="account-circles">
+            <legend>الحلقات المسموح بها</legend>
+            <div id="account-circles"></div>
+          </fieldset>
+          <label class="row repeat"
+            ><input id="account-can-score" type="checkbox" /> يستطيع تسجيل
+            التقييمات والملاحظات</label
+          >
+          <label class="row repeat"
+            ><input id="account-enabled" type="checkbox" checked /> الحساب
+            مفعّل</label
+          >
+          <button class="primary">حفظ المستخدم</button>
+        </form>
+        <p id="message" role="alert" class="danger"></p>
+      </dialog>
+    </div>
+    <dialog id="export-modal" aria-labelledby="export-heading">
+      <div class="row between">
+        <h2 id="export-heading">تنزيل Excel</h2>
+        <button class="plain" id="export-close">إغلاق</button>
+      </div>
+      <p id="export-range" class="muted"></p>
+      <div class="export-options">
+        <button id="export-week" class="primary">الأسبوع المختار</button
+        ><button id="export-all">كل الأسابيع</button>
+      </div>
+      <p id="export-error" class="danger" role="alert"></p>
+    </dialog>
+    <dialog id="note-modal" aria-labelledby="note-heading">
+      <div class="row between">
+        <h2 id="note-heading">ملاحظة التسميع</h2>
+        <button class="plain" id="note-close">إغلاق</button>
+      </div>
+      <p id="note-student" class="muted"></p>
+      <form id="note-form">
+        <label for="note-text">ملاحظة قصيرة</label
+        ><input
+          id="note-text"
+          maxlength="300"
+          placeholder="مثال: يحتاج مراجعة آخر خمس آيات"
+        />
+        <button class="primary">حفظ الملاحظة</button>
+      </form>
+      <button id="note-remove" class="plain danger" type="button">
+        حذف الملاحظة
+      </button>
+      <p id="note-error" class="danger" role="alert"></p>
+    </dialog>
+    <dialog
+      id="history-modal"
+      class="history-modal"
+      aria-labelledby="history-heading"
+    >
+      <div class="row between">
+        <h2 id="history-heading">سجل الطالب</h2>
+        <button class="plain" id="history-close">إغلاق</button>
+      </div>
+      <div id="student-history"></div>
+    </dialog>
+  </body>
+</html>

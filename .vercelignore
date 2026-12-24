@@ -1,0 +1,10 @@
+بيانات_التقييم.json
+تقييم_الطلاب.xlsx
+*.cmd
+docs/
+.vscode/
+plan.md
+__pycache__/
+*.pyc
+.tahfeez-*
+.env*

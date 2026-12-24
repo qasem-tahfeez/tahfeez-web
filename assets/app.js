@@ -1,0 +1,1519 @@
+import { createRecitationView } from "./recitation.js";
+
+const DAYS = [
+  "السبت",
+  "الأحد",
+  "الاثنين",
+  "الثلاثاء",
+  "الأربعاء",
+  "الخميس",
+  "الجمعة",
+];
+const DAILY = [
+  "صلاة المغرب في المسجد",
+  "الانتباه والمشاركة (القراءة)",
+  "الأدب وترك الحديث الجانبي",
+];
+const RECITATION_ITEMS = [
+  "صلاة المغرب في المسجد",
+  "الأدب وترك الحديث الجانبي",
+  "الالتزام بالمطلوب (الحفظ)",
+  "جودة الحفظ",
+];
+let state = { students: [], records: {} };
+const cardSaves = new Map();
+let busy = false;
+let undoChange, undoTimer;
+sessionStorage.removeItem("tahfeez-auth");
+const $ = (id) => document.getElementById(id);
+const iso = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parse = (s) => {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const plus = (d, n) => {
+  let x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+};
+const start = (d) => plus(d, -((d.getDay() + 1) % 7));
+const dayIndex = (d) => (d.getDay() + 1) % 7;
+const initial = () => new Date();
+let selected = initial();
+const format = (d) =>
+  new Intl.DateTimeFormat("ar-JO-u-nu-latn", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(d);
+function error(message) {
+  $("error").textContent = message;
+  $("error").style.display = message ? "block" : "none";
+}
+
+let recitation = false;
+let weekly = false,
+  ready = false;
+let pendingOnly = false;
+let editingNote = null;
+let authorization = "";
+function showLogin(message = "") {
+  cardSaves.clear();
+  recitationView.clear();
+  clearUndo();
+  $("day-tools").close();
+  ready = false;
+  authorization = "";
+  state = { students: [], records: {} };
+  document
+    .querySelectorAll("#app dialog[open]")
+    .forEach((dialog) => dialog.close());
+  $("app").hidden = true;
+  $("login").hidden = false;
+  $("login-error").textContent = message;
+  $("login-password").value = "";
+  $("login-user").focus();
+}
+async function apiFetch(path, options = {}, circle = state.circle_id) {
+  const headers = { ...options.headers, "X-Tahfeez-Login": "form" };
+  if (circle) headers["X-Tahfeez-Circle"] = circle;
+  if (authorization) headers.Authorization = authorization;
+  const response = await fetch(path, {
+    ...options,
+    headers,
+    cache: "no-store",
+    credentials: "omit",
+  });
+  if (response.status === 401) {
+    const message = authorization
+      ? "اسم المستخدم أو كلمة المرور غير صحيحة."
+      : "";
+    showLogin(message);
+    throw new Error(message);
+  }
+  return response;
+}
+function activeDays(day) {
+  const schedule = state.week_schedule || {};
+  const saturday = iso(start(day));
+  const latest = Object.keys(schedule)
+    .filter((date) => date <= saturday)
+    .sort()
+    .pop();
+  return schedule[latest] || [0, 1, 2, 3, 4];
+}
+function recitationDays(day) {
+  const schedule = state.recitation_schedule || {};
+  const saturday = iso(start(day));
+  const effective = Object.keys(schedule)
+    .filter((date) => date <= saturday)
+    .sort()
+    .at(-1);
+  return (schedule[effective] || [2]).filter((offset) =>
+    activeDays(day).includes(offset),
+  );
+}
+function recitationRecordSources() {
+  return [state.notes, state.homework, state.recited, state.recitation_due];
+}
+function hasRecordedRecitation(date, sources) {
+  return (
+    (state.recitation_history?.[date] &&
+      Object.keys(state.records[date] || {}).length) ||
+    sources.some((source) => Object.keys(source?.[date] || {}).length)
+  );
+}
+function recitationOffsets(saturday) {
+  const scheduled = recitationDays(saturday);
+  const sources = recitationRecordSources();
+  return DAYS.map((_, offset) => offset).filter(
+    (offset) =>
+      scheduled.includes(offset) ||
+      hasRecordedRecitation(iso(plus(saturday, offset)), sources),
+  );
+}
+// Jump to schedule boundaries when an interval has no recitation days.
+function previousRecitationDate(day) {
+  const date = iso(day);
+  const saturday = start(day);
+  const weeks = new Set([iso(saturday), iso(plus(saturday, -7))]);
+  for (const schedule of [state.recitation_schedule, state.week_schedule]) {
+    for (const key of Object.keys(schedule || {})) {
+      if (key <= date) weeks.add(iso(plus(parse(key), -7)));
+    }
+  }
+  const sources = recitationRecordSources();
+  const recorded = new Set(
+    [...sources, state.recitation_history].flatMap((source) =>
+      Object.keys(source || {}),
+    ),
+  );
+  const dates = new Set(
+    [...recorded].filter((candidate) =>
+      hasRecordedRecitation(candidate, sources),
+    ),
+  );
+  for (const key of weeks) {
+    const week = parse(key);
+    for (const offset of recitationDays(week))
+      dates.add(iso(plus(week, offset)));
+  }
+  return [...dates]
+    .filter((candidate) => candidate < date)
+    .sort()
+    .at(-1);
+}
+function nextRecitationDate(day) {
+  const saturday = start(day);
+  const first = iso(saturday);
+  const weeks = new Set([first, iso(plus(saturday, 7))]);
+  for (const schedule of [state.recitation_schedule, state.week_schedule]) {
+    for (const key of Object.keys(schedule || {}))
+      if (key > first) weeks.add(key);
+  }
+  for (const key of [...weeks].sort()) {
+    for (const offset of recitationDays(parse(key))) {
+      const date = plus(parse(key), offset);
+      if (iso(date) > iso(day)) return date;
+    }
+  }
+  return null;
+}
+// Keep recorded days accessible even after the schedule closes them.
+function displayedDays(saturday) {
+  const enabled = new Set(activeDays(saturday));
+  const sources = [
+    state.records,
+    state.attendance,
+    state.notes,
+    state.score_edits,
+    state.homework,
+  ];
+  return DAYS.map((_, offset) => offset).filter((offset) => {
+    const key = iso(plus(saturday, offset));
+    return (
+      enabled.has(offset) ||
+      sources.some((source) => Object.keys(source?.[key] || {}).length)
+    );
+  });
+}
+function nearestDisplayedDay(day) {
+  const saturday = start(day);
+  const offsets = displayedDays(saturday);
+  const index = dayIndex(day);
+  return plus(
+    saturday,
+    offsets.filter((offset) => offset <= index).pop() ?? offsets[0],
+  );
+}
+function canEditDay(day) {
+  return state.can_score && activeDays(day).includes(dayIndex(day));
+}
+function criteriaFor(day) {
+  const key = iso(day);
+  const schedule = state.criteria_schedule || {};
+  const effective = Object.keys(schedule)
+    .filter((start) => start <= key && dayIndex(parse(start)) === dayIndex(day))
+    .sort()
+    .pop();
+  return (
+    state.date_criteria?.[key] ||
+    schedule[effective] ||
+    (recitationDays(day).includes(dayIndex(day)) ? RECITATION_ITEMS : DAILY)
+  );
+}
+function record(date, id) {
+  return state.records[iso(date)]?.[id] ?? null;
+}
+const ATTENDANCE = { present: "حاضر", absent: "غائب", excused: "بعذر" };
+function attendanceFor(day, id) {
+  return state.attendance?.[iso(day)]?.[id] || "";
+}
+function scoringBlocked(day, id) {
+  return ["absent", "excused"].includes(attendanceFor(day, id));
+}
+function dailyScore(day, id) {
+  if (scoringBlocked(day, id)) return 0;
+  return record(day, id)?.reduce((sum, point) => sum + point, 0);
+}
+function scoreEditText(edit) {
+  if (!edit) return "";
+  const time = new Intl.DateTimeFormat("ar-JO", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(edit.at));
+  return (
+    (edit.kind === "clear" ? "ألغى التقييم: " : "آخر تعديل: ") +
+    edit.by +
+    " · " +
+    time
+  );
+}
+function attendanceControl(day, student, editable) {
+  const status = attendanceFor(day, student.id);
+  if (!editable) return esc(ATTENDANCE[status] || "غير مسجل");
+  return `<select class="attendance-select" data-attendance="${student.id}" aria-label="حضور ${esc(student.name)}">
+    <option value="">غير مسجل</option>
+    ${Object.entries(ATTENDANCE)
+      .map(
+        ([value, label]) =>
+          `<option value="${value}" ${status === value ? "selected" : ""}>${label}</option>`,
+      )
+      .join("")}
+  </select><div class="attendance-buttons" role="group" aria-label="حضور ${esc(student.name)}">
+    ${Object.entries(ATTENDANCE)
+      .map(
+        ([value, label]) =>
+          `<button data-mark="${student.id}" data-value="${value}" aria-pressed="${status === value}">${label}</button>`,
+      )
+      .join("")}
+  </div>`;
+}
+function openHistory(id) {
+  const student = state.students.find((entry) => entry.id === id);
+  if (!student) return;
+  if (recitation) return recitationView.openHistory(student);
+  const weeks = new Map();
+  const sources = [
+    state.records,
+    state.notes,
+    state.attendance,
+    state.score_edits,
+    state.homework,
+    state.recited,
+  ];
+  for (const source of sources) {
+    for (const [date, entries] of Object.entries(source || {})) {
+      if (!Object.hasOwn(entries, id)) continue;
+      const startDate = iso(start(parse(date)));
+      if (!weeks.has(startDate)) weeks.set(startDate, new Set());
+      weeks.get(startDate).add(date);
+    }
+  }
+  $("history-heading").textContent = "سجل " + student.name;
+  const sortedWeeks = [...weeks.keys()].sort().reverse();
+  $("student-history").innerHTML =
+    sortedWeeks
+      .map((startDate, index) => {
+        const saturday = parse(startDate);
+        const offsets = displayedDays(saturday);
+        const maximum = offsets.reduce(
+          (sum, offset) => sum + criteriaFor(plus(saturday, offset)).length,
+          0,
+        );
+        let total = 0;
+        let evaluated = false;
+        const days = [...weeks.get(startDate)]
+          .sort()
+          .map((date) => {
+            const day = parse(date);
+            const score = dailyScore(day, id);
+            if (score !== undefined) {
+              total += score;
+              evaluated = true;
+            }
+            const note = state.notes?.[date]?.[id];
+            const homework = state.homework?.[date]?.[id];
+            const actual = state.recited?.[date]?.[id];
+            const edit = scoreEditText(state.score_edits?.[date]?.[id]);
+            const status =
+              ATTENDANCE[attendanceFor(day, id)] || "حضور غير مسجّل";
+            return `<div class="history-day"><strong>${DAYS[dayIndex(day)]} ${format(day)}</strong>
+        <p>${status} · ${score === undefined ? "لم يُقيّم" : score + " / " + criteriaFor(day).length}</p>
+        ${actual ? `<p>ما تم تسميعه: ${esc(actual)}</p>` : ""}
+        ${recitationView.homeworkMarkup(date, student, homework, false)}
+        ${note ? `<p>ملاحظة التسميع: ${esc(note)}</p>` : ""}
+        ${edit ? `<small>${esc(edit)}</small>` : ""}</div>`;
+          })
+          .join("");
+        return `<details class="history-week" ${index === 0 ? "open" : ""}><summary>
+      ${format(saturday)} – ${format(plus(saturday, offsets.at(-1)))} · ${evaluated ? total + " / " + maximum + " نقطة" : "بلا نقاط مسجّلة"}
+    </summary>${days}</details>`;
+      })
+      .join("") ||
+    '<p class="muted">لا توجد تقييمات أو ملاحظات أو حضور لهذا الطالب بعد.</p>';
+  $("history-modal").showModal();
+}
+$("history-close").onclick = () => $("history-modal").close();
+function saveKey(date, id) {
+  return JSON.stringify([state.circle_id, date, id]);
+}
+function cardFeedback(entry, id) {
+  if (!entry) return "";
+  if (entry.phase === "saving") return "جارٍ الحفظ…";
+  if (entry.phase === "saved") return "تم الحفظ ✓";
+  return `تعذّر الحفظ <button type="button" data-retry="${id}">إعادة المحاولة</button>`;
+}
+// Keep retry tied to the exact circle, day and student that originated the edit.
+function showCardFeedback(key, entry, payload) {
+  cardSaves.set(key, entry);
+  if (key !== saveKey(iso(selected), payload.id)) return;
+  const label = document.getElementById("save-" + payload.id);
+  if (label) label.innerHTML = cardFeedback(entry, payload.id);
+}
+function nextPendingStudent(id) {
+  const roster = state.students.filter((student) => !student.archived);
+  const index = roster.findIndex((student) => student.id === id);
+  return (
+    index < 0 ? roster : [...roster.slice(index + 1), ...roster.slice(0, index)]
+  ).find(
+    (student) =>
+      !scoringBlocked(selected, student.id) &&
+      record(selected, student.id) === null,
+  );
+}
+function focusPendingStudent(id) {
+  const next = nextPendingStudent(id);
+  const card = next && document.getElementById("card-" + next.id);
+  if (card) focusStudentCard(next.id);
+}
+function clearUndo() {
+  clearTimeout(undoTimer);
+  undoChange = null;
+  $("undo-banner").hidden = true;
+}
+function offerUndo(change) {
+  if (!change?.changes.length) return;
+  clearUndo();
+  undoChange = change;
+  $("undo-banner").hidden = false;
+  undoTimer = setTimeout(clearUndo, 15000);
+}
+$("undo-last").onclick = async () => {
+  if (busy || !undoChange) return;
+  const change = undoChange;
+  if (await act({ action: "undo_update", ...change })) {
+    clearUndo();
+    $("status").textContent = "تم التراجع عن التعديل";
+  }
+};
+
+function focusStudentCard(id) {
+  const card = $((recitation ? "recitation-card-" : "card-") + id);
+  if (!card) return;
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ block: "start" });
+}
+
+function recordedAbsences(students) {
+  const dates = Object.keys(state.attendance || {})
+    .filter(
+      (date) =>
+        date <= iso(selected) && Object.keys(state.attendance[date]).length,
+    )
+    .sort()
+    .slice(-2);
+  if (dates.length < 2) return [];
+  return students.filter((student) =>
+    dates.every((date) => state.attendance[date][student.id] === "absent"),
+  );
+}
+function showHistoryFrom(dialog, id) {
+  dialog.close();
+  openHistory(id);
+}
+
+function monthlyRows(month) {
+  const days = [
+    ...new Set([
+      ...Object.keys(state.records),
+      ...Object.keys(state.attendance || {}),
+    ]),
+  ]
+    .filter((date) => date.startsWith(month + "-"))
+    .map(parse);
+  return state.students.flatMap((student) => {
+    let points = 0,
+      maximum = 0;
+    const counts = { present: 0, absent: 0, excused: 0 };
+    for (const day of days) {
+      const status = attendanceFor(day, student.id);
+      if (status) counts[status]++;
+      const bits = record(day, student.id);
+      if (bits && !scoringBlocked(day, student.id)) {
+        points += dailyScore(day, student.id);
+        maximum += criteriaFor(day).length;
+      }
+    }
+    return student.archived && !maximum && !Object.values(counts).some(Boolean)
+      ? []
+      : [{ student, points, maximum, counts }];
+  });
+}
+function renderMonthlyReport() {
+  const month = $("report-month").value;
+  const rows = month ? monthlyRows(month) : [];
+  $("monthly-body").innerHTML = rows.length
+    ? `<div class="monthly-table" tabindex="0" aria-label="جدول التقرير الشهري"><table>
+      <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>النسبة</th></tr></thead>
+      <tbody>${rows
+        .map(
+          ({ student, points, maximum, counts }) =>
+            `<tr><th scope="row"><button class="plain student-link" data-month-student="${student.id}">${esc(student.name)}</button></th>
+        <td>${counts.present}</td><td>${counts.absent}</td><td>${counts.excused}</td>
+        <td dir="ltr">${maximum ? points + " / " + maximum : "—"}</td><td>${maximum ? Math.round((100 * points) / maximum) + "%" : "—"}</td></tr>`,
+        )
+        .join("")}</tbody></table></div>`
+    : '<p class="muted">لا يوجد طلاب لعرضهم لهذا الشهر.</p>';
+}
+$("monthly-open").onclick = () => {
+  $("report-month").value = iso(selected).slice(0, 7);
+  $("monthly-export-error").textContent = "";
+  renderMonthlyReport();
+  $("monthly-report").showModal();
+};
+$("monthly-close").onclick = () => $("monthly-report").close();
+$("report-month").onchange = () => {
+  $("monthly-export-error").textContent = "";
+  renderMonthlyReport();
+};
+$("monthly-download").onclick = async () => {
+  const input = $("report-month");
+  if (!input.reportValidity()) return;
+  const month = input.value;
+  const circleId = state.circle_id;
+  const circleName = state.circles[circleId].replace(/[<>:"/\\|?*]/g, "-");
+  const button = $("monthly-download");
+  button.disabled = true;
+  $("monthly-export-error").textContent = "";
+  try {
+    await saveExcelFile(
+      "?month=" + encodeURIComponent(month),
+      `التقرير_الشهري_${circleName}_${month}.xlsx`,
+      circleId,
+    );
+  } catch (failure) {
+    if (!ready) $("monthly-report").close();
+    else $("monthly-export-error").textContent = failure.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+$("monthly-body").onclick = (event) => {
+  const id = event.target.closest("[data-month-student]")?.dataset.monthStudent;
+  if (id) showHistoryFrom($("monthly-report"), id);
+};
+
+function normalStudentName(name) {
+  return name
+    .trim()
+    .toLocaleLowerCase()
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670ـ]/g, "")
+    .replace(/[أإآٱ]/g, "ا");
+}
+function updateStudentMatches() {
+  const query = normalStudentName($("student-query").value);
+  const results = $("student-matches");
+  results.hidden = !query;
+  if (!query) return;
+  const matches = state.students.filter(
+    (student) =>
+      !student.archived && normalStudentName(student.name).includes(query),
+  );
+  results.innerHTML = matches.length
+    ? matches
+        .map(
+          (student) =>
+            `<button data-student-match="${student.id}">${esc(student.name)}</button>`,
+        )
+        .join("")
+    : '<p class="muted">ما في طالب بهذا الاسم.</p>';
+}
+function jumpToMatch(id) {
+  if (!id || busy) return;
+  $("student-query").value = "";
+  pendingOnly = false;
+  render();
+  focusStudentCard(id);
+}
+$("student-query").oninput = updateStudentMatches;
+$("student-query").onkeydown = (event) => {
+  if (event.key === "Enter")
+    jumpToMatch(
+      $("student-matches").querySelector("button")?.dataset.studentMatch,
+    );
+  if (event.key === "Escape") {
+    $("student-query").value = "";
+    updateStudentMatches();
+  }
+};
+$("student-matches").onclick = (event) =>
+  jumpToMatch(
+    event.target.closest("[data-student-match]")?.dataset.studentMatch,
+  );
+function openDayTools(batch) {
+  const students = state.students.filter((student) => !student.archived);
+  const date = iso(selected);
+  const missingAttendance = students.filter(
+    (student) => !attendanceFor(selected, student.id),
+  );
+  const missingScores = students.filter(
+    (student) =>
+      attendanceFor(selected, student.id) === "present" &&
+      record(selected, student.id) === null,
+  );
+  const dialog = $("day-tools");
+  $("day-tools-title").textContent =
+    (batch ? "حضور جماعي" : "ملخّص اليوم") + " · " + format(selected);
+  $("day-tools-error").textContent = "";
+  const body = $("day-tools-body");
+  const save = $("batch-present-save");
+  save.hidden = !batch || !missingAttendance.length;
+  if (batch) {
+    body.innerHTML = missingAttendance.length
+      ? `<label class="day-tool-choice"><input type="checkbox" id="present-select-all"> تحديد الكل</label>
+        <div class="day-tool-list">${missingAttendance
+          .map(
+            (student) =>
+              `<label class="day-tool-choice"><input type="checkbox" name="batch-present" value="${student.id}">${esc(student.name)}</label>`,
+          )
+          .join("")}</div>`
+      : "<p>تم تسجيل الحضور لكل الطلاب.</p>";
+    const choices = [...body.querySelectorAll('[name="batch-present"]')];
+    if (choices.length) {
+      $("present-select-all").onchange = (event) =>
+        choices.forEach((choice) => (choice.checked = event.target.checked));
+      body.onchange = () => {
+        const count = choices.filter((choice) => choice.checked).length;
+        $("present-select-all").checked = count === choices.length;
+        $("present-select-all").indeterminate =
+          count > 0 && count < choices.length;
+      };
+    }
+    save.onclick = async () => {
+      const ids = choices
+        .filter((choice) => choice.checked)
+        .map((choice) => choice.value);
+      if (!ids.length) {
+        $("day-tools-error").textContent = "اختر طالبًا واحدًا على الأقل.";
+        return;
+      }
+      if (await act({ action: "save_present_batch", date, ids }))
+        dialog.close();
+    };
+  } else {
+    const counts = Object.entries(ATTENDANCE)
+      .map(
+        ([value, label]) =>
+          `<span>${label} <strong>${students.filter((student) => attendanceFor(selected, student.id) === value).length}</strong></span>`,
+      )
+      .join("");
+    body.innerHTML = `<div class="day-counts">${counts}</div>
+      <div class="day-tool-list">${reviewGroup("حضور غير مسجّل", missingAttendance)}
+      ${reviewGroup("حاضر وباقي تقييمه", missingScores)}</div>`;
+    const repeated = recordedAbsences(students);
+    if (repeated.length) {
+      body.insertAdjacentHTML(
+        "beforeend",
+        `<section class="absence-alert"><h3>غاب في آخر يومين سُجّل فيهما الحضور</h3>
+        ${repeated.map((student) => `<button data-absence-student="${student.id}">${esc(student.name)}</button>`).join("")}</section>`,
+      );
+      body
+        .querySelectorAll("[data-absence-student]")
+        .forEach(
+          (button) =>
+            (button.onclick = () =>
+              showHistoryFrom(dialog, button.dataset.absenceStudent)),
+        );
+    }
+    body.querySelectorAll("[data-review]").forEach(
+      (button) =>
+        (button.onclick = () => {
+          dialog.close();
+          pendingOnly = false;
+          render();
+          focusStudentCard(button.dataset.review);
+        }),
+    );
+  }
+  dialog.showModal();
+}
+function reviewGroup(title, students) {
+  return `<section class="day-review-group"><h3>${title} (${students.length})</h3>
+    ${students.map((student) => `<button data-review="${student.id}">${esc(student.name)}</button>`).join("")}</section>`;
+}
+$("day-tools-close").onclick = () => $("day-tools").close();
+$("attendance-batch").onclick = () => openDayTools(true);
+$("day-review").onclick = () => openDayTools(false);
+
+// Keep edits serialized and render only after the server confirms the save.
+async function act(payload) {
+  if (busy || !ready) return;
+  busy = true;
+  const key = [
+    "save_record",
+    "clear_record",
+    "save_attendance",
+    "save_homework_progress",
+    "save_recitation_entry",
+  ].includes(payload.action)
+    ? saveKey(payload.date, payload.id)
+    : null;
+  const batch =
+    payload.action === "save_recitation_entries"
+      ? payload.entries.map((entry) => ({ ...entry, date: payload.date }))
+      : [];
+  if (key) showCardFeedback(key, { phase: "saving" }, payload);
+  for (const entry of batch)
+    showCardFeedback(saveKey(entry.date, entry.id), { phase: "saving" }, entry);
+  document
+    .querySelectorAll(
+      "button, [data-attendance], [data-homework-progress], .recitation-form input",
+    )
+    .forEach((b) => (b.disabled = true));
+  $("status").textContent = "جارٍ الحفظ…";
+  error("");
+  $("message").textContent = "";
+  try {
+    const response = await apiFetch("/api/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "تعذر الحفظ");
+    state = data;
+    if (payload.action === "save_recitation_entry")
+      recitationView.confirmSave(key);
+    if (key) cardSaves.set(key, { phase: "saved" });
+    for (const entry of batch) {
+      const entryKey = saveKey(entry.date, entry.id);
+      recitationView.confirmSave(entryKey);
+      cardSaves.set(entryKey, { phase: "saved" });
+    }
+    offerUndo(data.batch_result?.undo);
+    render();
+    $("status").textContent = "تم الحفظ";
+    return data;
+  } catch (e) {
+    if (key && ready)
+      showCardFeedback(key, { phase: "failed", payload }, payload);
+    if (ready) {
+      for (const entry of batch) {
+        const entryKey = saveKey(entry.date, entry.id);
+        cardSaves.delete(entryKey);
+        const label = $("save-" + entry.id);
+        if (label) label.textContent = "تعديلات غير محفوظة";
+      }
+    }
+    if ($("day-tools").open) $("day-tools-error").textContent = e.message;
+    else if ($("note-modal").open) $("note-error").textContent = e.message;
+    else if ($("modal").open) $("message").textContent = e.message;
+    else error(e.message);
+    $("status").textContent = "لم يُحفظ التغيير";
+  } finally {
+    busy = false;
+    document
+      .querySelectorAll(
+        "button:not([data-score-blocked]), [data-attendance], [data-homework-progress], .recitation-form input",
+      )
+      .forEach((b) => (b.disabled = false));
+    recitationView.refreshSaveAll();
+  }
+}
+function emptyRosterMarkup() {
+  return state.is_admin
+    ? '<div class="empty"><div class="row" style="color:var(--green);margin-bottom:10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7m1 4q4 1 3 6"/></svg></div><h2>ابدأ بإضافة أول طالب</h2><p class="muted">ستظهر الأسماء هنا لتسجيل النقاط ومتابعة ترتيب الأسبوع.</p><button class="primary" data-open-student-settings><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg> إعدادات الطلاب</button></div>'
+    : '<div class="empty">لا يوجد طلاب في هذا السجل.</div>';
+}
+
+function renderDailyTable({
+  students,
+  items,
+  editable,
+  dayOpen,
+  hasStudents,
+  empty,
+}) {
+  const visible = students;
+  const pending = new Set(
+    students
+      .filter(
+        (student) =>
+          !scoringBlocked(selected, student.id) &&
+          record(selected, student.id) === null,
+      )
+      .map((student) => student.id),
+  );
+  $("daily").innerHTML = visible.length
+    ? `<table><thead><tr><th>اسم الطالب</th>${items.map((item) => "<th>" + esc(item) + "</th>").join("")}<th>الحضور</th><th>النقاط</th><th></th></tr></thead><tbody>${visible
+        .map((st) => {
+          const blocked = scoringBlocked(selected, st.id);
+          const bits = blocked ? null : record(selected, st.id);
+          const score = dailyScore(selected, st.id);
+          const name = esc(st.name);
+          const edit = scoreEditText(
+            state.score_edits?.[iso(selected)]?.[st.id],
+          );
+          const hideCriteria =
+            blocked || (!attendanceFor(selected, st.id) && !bits && editable);
+          return `<tr id="card-${st.id}" tabindex="-1" aria-label="${name}" class="${hideCriteria ? "fold-criteria" : ""}"><td><div class="name row"><span class="avatar">${esc(st.name[0])}</span><button class="plain student-link" data-history="${st.id}">${name}</button></div></td>
+ ${items.map((item, j) => `<td class="criterion"><button class="check ${bits?.[j] ? "checked" : ""}" data-id="${st.id}" data-index="${j}" ${blocked || !editable ? "disabled data-score-blocked" : ""} aria-disabled="${blocked || !editable}" aria-label="${name}، ${esc(item)}" aria-pressed="${!!bits?.[j]}"><span aria-hidden="true">${bits?.[j] ? "✓" : '<span class="mobile">○</span>'}</span><span class="mobile">${esc(item)}</span></button></td>`).join("")}
+ <td class="attendance-cell"><small class="mobile">الحضور</small>${attendanceControl(selected, st, editable)}</td>
+ <td class="total">${score !== undefined ? `<span class="score" dir="ltr">${score} / ${items.length}</span>` : "<small>لم يُقيّم</small>"}<small class="card-save" id="save-${st.id}" role="status">${cardFeedback(cardSaves.get(saveKey(iso(selected), st.id)), st.id)}</small></td>
+ <td class="actions"><div class="card-tools">
+ ${editable && !hideCriteria ? `<button data-full="${st.id}">النقاط كاملة</button>` : ""}
+ ${editable && (pending.size > 1 || (pending.size === 1 && !pending.has(st.id))) ? `<button data-next="${st.id}">التالي غير المقيّم</button>` : ""}
+ </div>
+ ${editable && !blocked ? (bits ? `<button class="plain" data-clear="${st.id}">إلغاء التقييم</button>` : `<button class="plain" data-zero="${st.id}">تسجيل صفر</button>`) : ""}
+ ${edit ? `<small class="edit-summary">${esc(edit)}</small>` : ""}</td></tr>`;
+        })
+        .join("")}</tbody></table>`
+    : hasStudents
+      ? '<div class="empty">لا يوجد طلاب بانتظار التقييم لهذا اليوم.</div>'
+      : empty;
+  $("daily").onclick = (event) => {
+    const button = event.target.closest("button");
+    if (!button || busy || !editable) return;
+    const { mark, value, full, next, retry } = button.dataset;
+    const date = iso(selected);
+    if (next) focusPendingStudent(next);
+    if (mark) act({ action: "save_attendance", id: mark, date, status: value });
+    if (full && !scoringBlocked(selected, full)) {
+      act({
+        action: "save_record",
+        id: full,
+        date,
+        bits: Array(items.length).fill(1),
+      });
+    }
+    if (retry) {
+      const entry = cardSaves.get(saveKey(date, retry));
+      if (entry?.phase === "failed") act(entry.payload);
+    }
+  };
+  document.querySelectorAll(".check").forEach(
+    (b) =>
+      (b.onclick = () => {
+        if (!editable || scoringBlocked(selected, b.dataset.id)) return;
+        const st = record(selected, b.dataset.id);
+        const next = st ? [...st] : Array(items.length).fill(0);
+        next[Number(b.dataset.index)] = next[Number(b.dataset.index)] ? 0 : 1;
+        act({
+          action: "save_record",
+          date: iso(selected),
+          id: b.dataset.id,
+          bits: next,
+        });
+      }),
+  );
+  document.querySelectorAll("[data-zero]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        act({
+          action: "save_record",
+          date: iso(selected),
+          id: b.dataset.zero,
+          bits: Array(items.length).fill(0),
+        })),
+  );
+  document.querySelectorAll("[data-clear]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        act({
+          action: "clear_record",
+          date: iso(selected),
+          id: b.dataset.clear,
+        })),
+  );
+  document.querySelectorAll("[data-attendance]").forEach((select) => {
+    select.onchange = async () => {
+      const id = select.dataset.attendance;
+      if (
+        !(await act({
+          action: "save_attendance",
+          date: iso(selected),
+          id,
+          status: select.value,
+        }))
+      ) {
+        select.value = attendanceFor(selected, id);
+      }
+    };
+  });
+}
+
+function renderRoster() {
+  $("roster").innerHTML =
+    state.students
+      .map(
+        (student) => `
+   <div class="row between"><span><button class="plain student-link" data-history="${student.id}">${esc(student.name)}</button> ${student.archived ? "<small>مؤرشف</small>" : ""}</span>
+     <span class="student-tools">${
+       student.archived
+         ? `<button class="plain" type="button" data-restore="${student.id}">استعادة</button>
+          <button class="plain danger" type="button" data-delete="${student.id}">حذف نهائي</button>`
+         : `<button class="plain" type="button" data-archive="${student.id}">أرشفة</button>`
+     }
+     </span></div>`,
+      )
+      .join("") || '<p class="muted">لا يوجد طلاب بعد</p>';
+  document.querySelectorAll("[data-archive]").forEach((button) => {
+    button.onclick = () =>
+      act({ action: "archive_student", id: button.dataset.archive });
+  });
+  document.querySelectorAll("[data-restore]").forEach((button) => {
+    button.onclick = () =>
+      act({ action: "restore_student", id: button.dataset.restore });
+  });
+  document.querySelectorAll("[data-delete]").forEach((button) => {
+    button.onclick = () => {
+      const student = state.students.find(
+        (entry) => entry.id === button.dataset.delete,
+      );
+      if (confirm(`حذف ${student.name} نهائيًا مع جميع تقييماته وملاحظاته؟`)) {
+        act({ action: "delete_student", id: student.id });
+      }
+    };
+  });
+}
+
+function renderWeeklyTable(saturday, offsets, empty) {
+  const rows = state.students
+    .map((st) => {
+      const scores = offsets.map(
+        (i) => dailyScore(plus(saturday, i), st.id) ?? null,
+      );
+      return {
+        id: st.id,
+        name: st.name,
+        archived: st.archived,
+        scores,
+        total: scores.reduce((a, b) => a + (b || 0), 0),
+        evaluated: scores.some((v) => v !== null),
+      };
+    })
+    .filter((row) => !row.archived || row.evaluated)
+    .sort(
+      (a, b) =>
+        Number(b.evaluated) - Number(a.evaluated) ||
+        b.total - a.total ||
+        a.name.localeCompare(b.name, "ar"),
+    );
+  // Tied totals share the previous rank, including any skipped places.
+  let last = null,
+    rank = 0;
+  rows.forEach((row, i) => {
+    if (!row.evaluated) return;
+    if (row.total !== last) rank = i + 1;
+    row.rank = rank;
+    last = row.total;
+  });
+
+  $("weekly").innerHTML = rows.length
+    ? `<table><thead><tr><th>اسم الطالب</th><th>الترتيب</th><th>المجموع</th>${offsets.map((i) => "<th>" + DAYS[i] + "</th>").join("")}</tr></thead><tbody>${rows.map((r) => `<tr><td><button class="plain student-link" data-history="${r.id}">${esc(r.name)}</button></td><td><b class="rank ${r.rank === 1 ? "gold" : ""}">${r.rank ?? "—"}</b></td><td><b>${r.evaluated ? r.total : "—"}</b></td>${r.scores.map((v) => "<td>" + (v ?? "—") + "</td>").join("")}</tr>`).join("")}</tbody></table>`
+    : empty;
+}
+
+// Bind the empty-roster shortcut without exposing a module function on window.
+document.querySelector(".panel").addEventListener("click", (event) => {
+  if (event.target.closest("[data-open-student-settings]")) openSettings(true);
+});
+
+function render() {
+  const s = start(selected);
+  const evaluationOffsets = displayedDays(s);
+  const offsets = recitation ? recitationOffsets(s) : evaluationOffsets;
+  const emptyRecitation = recitation && !offsets.length;
+  if (recitation && offsets.length && !offsets.includes(dayIndex(selected))) {
+    selected = plus(
+      s,
+      offsets.filter((offset) => offset < dayIndex(selected)).at(-1) ??
+        offsets[0],
+    );
+  }
+  if (!recitation) selected = nearestDisplayedDay(selected);
+  const end = plus(s, evaluationOffsets.at(-1));
+  const idx = dayIndex(selected),
+    items = criteriaFor(selected);
+  const isRecitation = recitationDays(selected).includes(idx);
+  const dayOpen =
+    activeDays(selected).includes(idx) && (!recitation || isRecitation);
+  const editable = canEditDay(selected) && dayOpen;
+  const active = state.students.filter((student) => !student.archived);
+  $("active-circle").replaceChildren(
+    ...Object.entries(state.circles).map(([id, name]) => new Option(name, id)),
+  );
+  $("active-circle").value = state.circle_id;
+  $("settings").hidden = !state.is_admin;
+  $("logout").hidden = !authorization;
+  const eligible = active.filter(
+    (student) => !scoringBlocked(selected, student.id),
+  );
+  const done = eligible.filter(
+    (student) => record(selected, student.id) !== null,
+  ).length;
+  const visible =
+    pendingOnly && dayOpen
+      ? eligible.filter((student) => record(selected, student.id) === null)
+      : active;
+  $("first-pending").hidden =
+    weekly || recitation || !pendingOnly || !editable || !visible.length;
+  $("first-pending").onclick = () => focusPendingStudent(null);
+  $("student-search").hidden = weekly || emptyRecitation || !active.length;
+  updateStudentMatches();
+  $("recitation-export").hidden = !recitation || emptyRecitation;
+  $("recitation-save-all").hidden = !recitation || !editable || !active.length;
+  recitationView.refreshSaveAll();
+  $("monthly-open").hidden = recitation;
+  $("attendance-batch").hidden =
+    weekly || recitation || !editable || !active.length;
+  $("day-review").hidden = weekly || recitation || !active.length;
+  $("pending-only").hidden = weekly || recitation || !dayOpen;
+  $("pending-only").setAttribute("aria-pressed", pendingOnly);
+  $("week-date").value = iso(selected);
+  $("range").textContent =
+    (s.getMonth() === end.getMonth() ? s.getDate() : format(s)) +
+    " – " +
+    format(end);
+  $("todayTab").setAttribute("aria-pressed", !weekly && !recitation);
+  $("weekTab").setAttribute("aria-pressed", weekly);
+  $("recitationTab").setAttribute("aria-pressed", recitation);
+  $("title").textContent = weekly
+    ? "الترتيب الأسبوعي"
+    : recitation
+      ? "التسميع (الحفظ)"
+      : "تقييم الطلاب";
+  $("days").hidden = weekly || emptyRecitation;
+  $("daily").hidden = weekly || recitation;
+  $("recitation-entries").hidden = !recitation || emptyRecitation;
+  $("recitation-empty").hidden = !emptyRecitation;
+  $("weekly").hidden = !weekly;
+  $("heading").textContent = weekly
+    ? "نتائج الأسبوع"
+    : recitation
+      ? emptyRecitation
+        ? "التسميع لهذا الأسبوع"
+        : "تسميع " + format(selected)
+      : DAYS[idx] +
+        (isRecitation ? " · تسميع" : "") +
+        " · " +
+        items.length +
+        " نقاط";
+  $("progress").hidden = recitation;
+  $("progress").innerHTML = weekly
+    ? `المجموع من ${offsets.reduce((sum, i) => sum + criteriaFor(plus(s, i)).length, 0)} نقطة`
+    : `تم تقييم ${done} من ${eligible.length}<span class="progress"><i style="width:${eligible.length ? (100 * done) / eligible.length : 0}%"></i></span>`;
+  $("hint").textContent = recitation
+    ? ""
+    : weekly
+      ? "الشرطة تعني أن التقييم لم يُسجّل"
+      : dayOpen
+        ? "كل علامة صح تساوي نقطة"
+        : "هذا اليوم مغلق للتسجيل، والسجل السابق متاح للعرض.";
+  $("days").style.setProperty("--day-count", offsets.length);
+  $("days").innerHTML = offsets
+    .map(
+      (i) =>
+        `<button class="day ${idx === i ? "active" : ""}" aria-pressed="${idx === i}" data-date="${iso(plus(s, i))}">${DAYS[i]}<b>${plus(s, i).getDate()}</b></button>`,
+    )
+    .join("");
+  document.querySelectorAll(".day").forEach(
+    (b) =>
+      (b.onclick = () => {
+        selected = parse(b.dataset.date);
+        render();
+      }),
+  );
+  const empty = emptyRosterMarkup();
+  if (recitation) {
+    $("daily").replaceChildren();
+    recitationView.render(
+      emptyRecitation ? [] : state.students,
+      editable,
+      empty,
+    );
+  } else {
+    $("repeated-homework").hidden = true;
+    $("recitation-entries").replaceChildren();
+    renderDailyTable({
+      students: visible,
+      items,
+      editable,
+      dayOpen,
+      hasStudents: active.length > 0,
+      empty,
+    });
+  }
+  renderRoster();
+  renderWeeklyTable(s, evaluationOffsets, empty);
+  document.querySelectorAll("[data-history]").forEach((button) => {
+    button.onclick = () => openHistory(button.dataset.history);
+  });
+}
+function showSettingsTab(tab) {
+  const panels = {
+    criteria: "criteria-form",
+    students: "students-settings",
+    circles: "circle-form",
+    accounts: "account-form",
+    weekdays: "weekdays-form",
+    "recitation-settings": "recitation-settings-form",
+  };
+  for (const [name, panel] of Object.entries(panels)) {
+    $(panel).hidden = name !== tab;
+    $(name + "-tab").setAttribute("aria-pressed", name === tab);
+  }
+  $("message").textContent = "";
+}
+function loadCircleEditor() {
+  const select = $("circle-edit");
+  const id = select.value;
+  select.replaceChildren(
+    new Option("حلقة جديدة", ""),
+    ...Object.entries(state.circles).map(
+      ([key, name]) => new Option(name, key),
+    ),
+  );
+  select.value = id;
+  $("circle-name").value = state.circles[id] || "";
+}
+function loadAccountEditor() {
+  const select = $("account-edit");
+  const username = select.value;
+  select.replaceChildren(
+    new Option("مستخدم جديد", ""),
+    ...state.accounts.map(
+      (account) => new Option(account.username, account.username),
+    ),
+  );
+  select.value = username;
+  const account = state.accounts.find((entry) => entry.username === username);
+  $("account-username").value = username;
+  $("account-username").readOnly = !!account;
+  $("account-password").value = "";
+  $("account-password").required = !account;
+  $("account-password-label").textContent = account
+    ? "كلمة مرور جديدة (اختياري)"
+    : "كلمة المرور";
+  $("account-enabled").checked = account?.enabled ?? true;
+  $("account-can-score").checked = account?.can_score ?? false;
+  const choices = Object.entries(state.circles).map(([id, name]) => {
+    const label = document.createElement("label");
+    label.className = "row repeat";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = id;
+    checkbox.checked = account
+      ? account.circles.includes(id)
+      : id === state.circle_id;
+    label.append(checkbox, document.createTextNode(name));
+    return label;
+  });
+  $("account-circles").replaceChildren(...choices);
+}
+$("circle-edit").onchange = loadCircleEditor;
+$("account-edit").onchange = loadAccountEditor;
+$("circle-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const id = $("circle-edit").value || undefined;
+  const name = $("circle-name").value.trim();
+  if (await act({ action: "save_circle", id, name })) {
+    loadCircleEditor();
+    loadAccountEditor();
+    $("message").textContent = "تم حفظ الحلقة.";
+  }
+};
+$("account-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const username = $("account-username").value.trim();
+  const password = $("account-password").value;
+  $("account-password").value = "";
+  const circles = Array.from(
+    $("account-circles").querySelectorAll("input:checked"),
+    (input) => input.value,
+  );
+  if (
+    await act({
+      action: "save_user",
+      username,
+      password,
+      circles,
+      create: !$("account-edit").value,
+      enabled: $("account-enabled").checked,
+      can_score: $("account-can-score").checked,
+    })
+  ) {
+    loadAccountEditor();
+    $("account-edit").value = username.toLowerCase();
+    loadAccountEditor();
+    $("message").textContent = "تم حفظ المستخدم.";
+  }
+};
+function appendCriterion(label = "") {
+  const fields = $("criteria-fields");
+  if (fields.childElementCount >= 20) {
+    $("message").textContent = "الحد الأعلى 20 بندًا لليوم.";
+    return;
+  }
+  const row = document.createElement("div");
+  const caption = document.createElement("label");
+  const input = document.createElement("input");
+  input.id = "criterion-" + (fields.childElementCount + 1);
+  caption.htmlFor = input.id;
+  caption.textContent = "البند " + (fields.childElementCount + 1);
+  input.value = label;
+  input.maxLength = 100;
+  input.required = true;
+  row.append(caption, input);
+  fields.append(row);
+  return input;
+}
+function loadCriteriaEditor() {
+  $("criteria-fields").replaceChildren();
+  criteriaFor(parse($("criteria-day").value)).forEach((label) =>
+    appendCriterion(label),
+  );
+  $("message").textContent = "";
+}
+function loadWeekdayEditor() {
+  const saturday = start(selected);
+  const current = activeDays(saturday);
+  const choices = DAYS.map((name, offset) => {
+    const label = document.createElement("label");
+    label.className = "row repeat";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = offset;
+    checkbox.checked = current.includes(offset);
+    label.append(checkbox, document.createTextNode(name));
+    return label;
+  });
+  $("weekday-choices").replaceChildren(...choices);
+}
+function loadCriteriaDates() {
+  const saturday = start(selected);
+  const dayOptions = activeDays(saturday).map((index) => {
+    const day = plus(saturday, index);
+    return new Option(DAYS[index] + " · " + format(day), iso(day));
+  });
+  $("criteria-day").replaceChildren(...dayOptions);
+  if (activeDays(selected).includes(dayIndex(selected)))
+    $("criteria-day").value = iso(selected);
+  loadCriteriaEditor();
+}
+function openSettings(students = false) {
+  if (!ready || busy || !state.is_admin) return;
+  $("modalTitle").textContent = "الإعدادات";
+  loadCriteriaDates();
+  loadWeekdayEditor();
+  loadRecitationEditor();
+  loadCircleEditor();
+  loadAccountEditor();
+  showSettingsTab(
+    students ? "students" : recitation ? "recitation-settings" : "criteria",
+  );
+  $("modal").showModal();
+}
+function loadRecitationEditor() {
+  const days = recitationDays(selected);
+  $("recitation-choices").innerHTML = activeDays(selected)
+    .map(
+      (offset) => `<label class="row repeat">
+    <input type="checkbox" value="${offset}" ${days.includes(offset) ? "checked" : ""}> ${DAYS[offset]}
+  </label>`,
+    )
+    .join("");
+}
+$("recitation-settings-tab").onclick = () =>
+  showSettingsTab("recitation-settings");
+$("recitation-settings-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const days = Array.from(
+    $("recitation-choices").querySelectorAll("input:checked"),
+    (input) => Number(input.value),
+  );
+  if (
+    await act({
+      action: "save_recitation_days",
+      date: iso(start(selected)),
+      days,
+    })
+  ) {
+    loadRecitationEditor();
+    loadCriteriaDates();
+    $("message").textContent = "تم حفظ أيام التسميع.";
+  }
+};
+$("weekdays-tab").onclick = () => showSettingsTab("weekdays");
+$("weekdays-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const days = Array.from(
+    $("weekday-choices").querySelectorAll("input:checked"),
+    (input) => Number(input.value),
+  );
+  if (
+    await act({ action: "save_weekdays", date: iso(start(selected)), days })
+  ) {
+    loadCriteriaDates();
+    loadWeekdayEditor();
+    loadRecitationEditor();
+    $("message").textContent = "تم حفظ أيام الحضور.";
+  }
+};
+$("close").onclick = () => $("modal").close();
+$("settings").onclick = () => openSettings();
+$("criteria-tab").onclick = () => showSettingsTab("criteria");
+$("students-tab").onclick = () => showSettingsTab("students");
+$("circles-tab").onclick = () => showSettingsTab("circles");
+$("accounts-tab").onclick = () => showSettingsTab("accounts");
+$("criteria-day").onchange = loadCriteriaEditor;
+$("criteria-add").onclick = () => appendCriterion()?.focus();
+$("criteria-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const date = $("criteria-day").value;
+  const labels = Array.from(
+    $("criteria-fields").querySelectorAll("input"),
+    (input) => input.value.trim(),
+  );
+  if (
+    await act({
+      action: "set_criteria",
+      date,
+      labels,
+      repeat: $("criteria-repeat").checked,
+    })
+  ) {
+    selected = parse(date);
+    render();
+    loadCriteriaEditor();
+    $("message").textContent = "تم حفظ البنود.";
+  }
+};
+$("weekTab").onclick = () => {
+  recitation = false;
+  weekly = true;
+  render();
+};
+$("recitationTab").onclick = () => {
+  recitation = true;
+  weekly = pendingOnly = false;
+  render();
+};
+$("todayTab").onclick = () => {
+  recitation = false;
+  weekly = false;
+  render();
+};
+$("now").onclick = () => {
+  selected = initial();
+  weekly = false;
+  render();
+};
+$("add-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("student-name").value.trim();
+  if (name && (await act({ action: "add_student", name }))) {
+    $("student-name").value = "";
+    $("student-name").focus();
+  }
+};
+$("batch-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (busy) return;
+  const input = $("batch-names");
+  const names = input.value
+    .split(/\r?\n/)
+    .map((name) => name.trim())
+    .filter(Boolean);
+  $("batch-result").textContent = "";
+  $("message").textContent = "";
+  if (!names.length || names.length > 100) {
+    $("message").textContent = "أدخل من 1 إلى 100 اسم.";
+    return;
+  }
+  input.readOnly = true;
+  try {
+    const response = await act({ action: "add_students", names });
+    if (response) {
+      const { added, skipped } = response.batch_result;
+      input.value = "";
+      $("batch-result").textContent =
+        `تمت إضافة ${added}. الأسماء المكررة التي تم تخطّيها: ${skipped}.`;
+    }
+  } finally {
+    input.readOnly = false;
+  }
+};
+// Escape names and other stored text before inserting them into HTML.
+function esc(v) {
+  return String(v).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}
+$("week-date").onchange = (e) => {
+  if (!e.target.value) return;
+  const date = parse(e.target.value);
+  selected = date;
+  render();
+};
+$("prev-week").onclick = () => {
+  selected = plus(selected, -7);
+  render();
+};
+$("next-week").onclick = () => {
+  selected = plus(selected, 7);
+  render();
+};
+$("pending-only").onclick = () => {
+  pendingOnly = !pendingOnly;
+  render();
+};
+function openNote(id) {
+  const date = iso(selected);
+  const student = state.students.find((entry) => entry.id === id);
+  editingNote = { id, date };
+  const note = state.notes?.[date]?.[id] || "";
+  $("note-student").textContent = student.name + " · " + format(selected);
+  $("note-text").value = note;
+  $("note-remove").hidden = !note;
+  $("note-error").textContent = "";
+  $("note-modal").showModal();
+  $("note-text").focus();
+}
+async function saveNote(note) {
+  $("note-error").textContent = "";
+  if (await act({ action: "save_note", ...editingNote, note }))
+    $("note-modal").close();
+}
+$("note-close").onclick = () => $("note-modal").close();
+$("note-form").onsubmit = (event) => {
+  event.preventDefault();
+  saveNote($("note-text").value);
+};
+$("note-remove").onclick = () => saveNote("");
+$("download").onclick = () => {
+  $("export-range").textContent = $("range").textContent;
+  $("export-error").textContent = "";
+  $("export-modal").showModal();
+};
+$("export-close").onclick = () => $("export-modal").close();
+async function saveExcelFile(query, filename, circle = state.circle_id) {
+  const response = await apiFetch("/api/download" + query, {}, circle);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || "تعذر تنزيل الملف");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function downloadExcel(onlySelected) {
+  const week = onlySelected ? iso(start(selected)) : "";
+  const controls = [$("export-week"), $("export-all")];
+  controls.forEach((control) => (control.disabled = true));
+  $("export-error").textContent = "";
+  try {
+    await saveExcelFile(
+      week ? "?week=" + week : "",
+      week ? `تقييم_أسبوع_${week}.xlsx` : "تقييم_الطلاب.xlsx",
+    );
+    $("export-modal").close();
+  } catch (failure) {
+    if (!ready) $("export-modal").close();
+    else $("export-error").textContent = failure.message;
+  } finally {
+    controls.forEach((control) => (control.disabled = false));
+  }
+}
+$("export-week").onclick = () => downloadExcel(true);
+$("export-all").onclick = () => downloadExcel(false);
+
+async function loadState(circle = "") {
+  const response = await apiFetch("/api/state", {}, circle);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "تعذر تحميل البيانات");
+  if (state.circle_id !== data.circle_id) {
+    $("student-query").value = "";
+    clearUndo();
+    $("batch-names").value = "";
+    $("batch-result").textContent = "";
+    $("student-batch").open = false;
+  }
+  state = data;
+  ready = true;
+  render();
+  $("login").hidden = true;
+  $("login-password").value = "";
+  $("app").hidden = false;
+  $("status").textContent = "الحفظ تلقائي";
+  document
+    .querySelectorAll("#app button:not([data-score-blocked]), #app input")
+    .forEach((control) => (control.disabled = false));
+  recitationView.refreshSaveAll();
+}
+$("logout").onclick = () => showLogin();
+$("active-circle").onchange = async (event) => {
+  if (busy) {
+    event.target.value = state.circle_id;
+    return;
+  }
+  const circle = event.target.value;
+  busy = true;
+  $("app").setAttribute("inert", "");
+  try {
+    await loadState(circle);
+    error("");
+  } catch (failure) {
+    event.target.value = state.circle_id || "";
+    error(failure.message);
+  } finally {
+    busy = false;
+    $("app").removeAttribute("inert");
+  }
+};
+$("login-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const credentials =
+    $("login-user").value.trim() + ":" + $("login-password").value;
+  authorization =
+    "Basic " +
+    btoa(
+      Array.from(new TextEncoder().encode(credentials), (byte) =>
+        String.fromCharCode(byte),
+      ).join(""),
+    );
+  $("login-submit").disabled = true;
+  $("login-error").textContent = "";
+  try {
+    await loadState();
+  } catch (failure) {
+    $("login-error").textContent = failure.message || "تعذر تسجيل الدخول.";
+  } finally {
+    $("login-submit").disabled = false;
+  }
+};
+const recitationView = createRecitationView({
+  $,
+  context: () => ({ state, selected, busy }),
+  iso,
+  parse,
+  format,
+  esc,
+  nextRecitationDate,
+  previousRecitationDate,
+  saveKey,
+  act,
+  openNote,
+  feedbackMarkup: (key, id) => cardFeedback(cardSaves.get(key), id),
+  clearFeedback: (key) => cardSaves.delete(key),
+});
+
+document
+  .querySelectorAll("#app button, #app input")
+  .forEach((control) => (control.disabled = true));
+loadState().catch((failure) => {
+  if ($("login").hidden) {
+    error(failure.message);
+    $("status").textContent = "تعذر تحميل السجل";
+  }
+});

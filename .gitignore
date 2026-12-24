@@ -1,0 +1,7 @@
+بيانات_التقييم.json
+تقييم_الطلاب.xlsx
+__pycache__/
+*.pyc
+.env*
+.tahfeez-*
+.vercel/
