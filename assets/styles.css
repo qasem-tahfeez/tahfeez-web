@@ -394,9 +394,17 @@ form button.primary {
   min-width: 120px;
 }
 #modal {
-  width: min(540px, 94%);
-  max-height: 90vh;
-  overflow: auto;
+  width: min(840px, 94%);
+  margin-block: 20px;
+  padding: clamp(14px, 3vw, 28px);
+}
+.settings-page > :is(form, section) {
+  border: 1px solid var(--line);
+  padding: clamp(12px, 2vw, 22px);
+  border-radius: 14px;
+}
+.settings-tabs button {
+  min-height: 44px;
 }
 .settings-tabs {
   margin: 13px 0;

@@ -13,10 +13,10 @@ from .schedule import without_closed_days
 DEFAULT_CIRCLE = "default"
 RECORD_FIELDS = ("students", "records", "date_criteria", "criteria_schedule", "notes",
                  "attendance", "score_edits", "week_schedule", "homework", "homework_progress",
-                 "recitation_schedule", "recitation_history", "recited", "recitation_due", "closed_days")
+                 "recitation_schedule", "recitation_history", "recited", "recitation_due", "closed_days", "evaluation_enabled", "custom_criteria")
 SCORE_ACTIONS = {"save_record", "clear_record", "save_note", "save_attendance",
                  "save_homework", "save_recitation_entry", "save_recitation_entries", "save_homework_progress", "save_present_batch", "save_attendance_batch", "set_day_closed", "undo_update"}
-MANAGEMENT_ACTIONS = {"save_circle", "save_user"}
+MANAGEMENT_ACTIONS = {"save_circle", "save_user", "set_evaluation_enabled"}
 
 
 class AccessError(Exception):
@@ -72,11 +72,17 @@ def public_account(username, account):
     return {"username": username, **{key: account[key] for key in ("enabled", "can_score", "circles")}}
 
 
+def needs_onboarding(state):
+    return (state.get("evaluation_enabled") is False and not state.get("default_circle_name")
+            and not state.get("circles") and not state.get("students"))
+
+
 def public_state(state, actor, requested):
     key, circle, allowed = select_circle(state, actor, requested)
     circle = without_closed_days(circle)
     response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
     response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
+    response["needs_onboarding"] = actor["admin"] and needs_onboarding(state)
     if actor["admin"]:
         response["accounts"] = [public_account(name, account)
                                 for name, account in sorted(state.get("accounts", {}).items())]
@@ -93,6 +99,12 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
         return apply_score_action(selected, payload, edited_by=actor["username"])
     if not actor["admin"]:
         raise AccessError(403, "إدارة الحلقات والمستخدمين متاحة للمدير فقط.")
+    if action == "set_evaluation_enabled":
+        enabled = payload.get("enabled")
+        if type(enabled) is not bool:
+            raise ValueError("اختر حالة نظام النقاط.")
+        selected["evaluation_enabled"] = enabled
+        return None
     if action == "save_circle":
         name = payload.get("name")
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
@@ -105,12 +117,18 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
             raise ValueError("الحلقة غير موجودة.")
         if any(name == existing and existing_id != key for existing_id, existing in names.items()):
             raise ValueError("اسم الحلقة موجود بالفعل.")
+        if key is None and needs_onboarding(state):
+            state["default_circle_name"] = name
+            return {"circle_id": DEFAULT_CIRCLE}
         if key == DEFAULT_CIRCLE:
             state["default_circle_name"] = name
         elif key:
             circles[key]["name"] = name
         else:
-            circles[uuid4().hex] = {"name": name, "students": [], "records": {}}
+            key = uuid4().hex
+            circles[key] = {"name": name, "students": [], "records": {},
+                            "evaluation_enabled": False, "custom_criteria": True}
+            return {"circle_id": key}
         return
 
     username = payload.get("username")

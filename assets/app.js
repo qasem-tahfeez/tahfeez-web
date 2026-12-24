@@ -78,6 +78,7 @@ function showLogin(message = "") {
   document
     .querySelectorAll("#app dialog[open]")
     .forEach((dialog) => dialog.close());
+  closeSettings();
   $("app").hidden = true;
   $("login").hidden = false;
   $("login-error").textContent = message;
@@ -123,6 +124,7 @@ function recitationDays(day) {
     activeDays(day).includes(offset),
   );
 }
+const evaluationEnabled = () => state.evaluation_enabled !== false;
 const isClosed = (day) => Boolean(state.closed_days?.[iso(day)]);
 function recitationRecordSources() {
   return [state.notes, state.homework, state.recited, state.recitation_due];
@@ -231,7 +233,7 @@ function criteriaFor(day) {
   return (
     state.date_criteria?.[key] ||
     schedule[effective] ||
-    (recitationDays(day).includes(dayIndex(day)) ? RECITATION_ITEMS : DAILY)
+    (state.custom_criteria ? [] : recitationDays(day).includes(dayIndex(day)) ? RECITATION_ITEMS : DAILY)
   );
 }
 function record(date, id) {
@@ -245,6 +247,7 @@ function scoringBlocked(day, id) {
   return ["absent", "excused"].includes(attendanceFor(day, id));
 }
 function dailyScore(day, id) {
+  if (!evaluationEnabled() || !criteriaFor(day).length) return undefined;
   if (scoringBlocked(day, id)) return 0;
   return record(day, id)?.reduce((sum, point) => sum + point, 0);
 }
@@ -329,7 +332,7 @@ function openHistory(id) {
             const status =
               ATTENDANCE[attendanceFor(day, id)] || "حضور غير مسجّل";
             return `<div class="history-day"><strong>${DAYS[dayIndex(day)]} ${format(day)}</strong>
-        <p>${status} · ${score === undefined ? "لم يُقيّم" : score + " / " + criteriaFor(day).length}</p>
+        <p>${status}${evaluationEnabled() && criteriaFor(day).length ? " · " + (score === undefined ? "لم يُقيّم" : score + " / " + criteriaFor(day).length) : ""}</p>
         ${actual ? `<p>ما تم تسميعه: ${esc(actual)}</p>` : ""}
         ${recitationView.homeworkMarkup(date, student, homework, false)}
         ${note ? `<p>ملاحظة التسميع: ${esc(note)}</p>` : ""}
@@ -602,7 +605,7 @@ function openDayTools(batch) {
   );
   const missingScores = students.filter(
     (student) =>
-      attendanceFor(selected, student.id) === "present" &&
+      evaluationEnabled() && criteriaFor(selected).length && attendanceFor(selected, student.id) === "present" &&
       record(selected, student.id) === null,
   );
   const dialog = $("day-tools");
@@ -781,7 +784,7 @@ async function act(payload) {
     }
     if ($("day-tools").open) $("day-tools-error").textContent = e.message;
     else if ($("note-modal").open) $("note-error").textContent = e.message;
-    else if ($("modal").open) $("message").textContent = e.message;
+    else if (!$("modal").hidden) $("message").textContent = e.message;
     else error(e.message);
     $("status").textContent = "لم يُحفظ التغيير";
   } finally {
@@ -796,7 +799,7 @@ async function act(payload) {
 }
 function emptyRosterMarkup() {
   return state.is_admin
-    ? '<div class="empty"><div class="row" style="color:var(--green);margin-bottom:10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7m1 4q4 1 3 6"/></svg></div><h2>ابدأ بإضافة أول طالب</h2><p class="muted">ستظهر الأسماء هنا لتسجيل النقاط ومتابعة ترتيب الأسبوع.</p><button class="primary" data-open-student-settings><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg> إعدادات الطلاب</button></div>'
+    ? '<div class="empty"><div class="row" style="color:var(--green);margin-bottom:10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 7m1 4q4 1 3 6"/></svg></div><h2>ابدأ بإضافة أول طالب</h2><p class="muted">أضف الطلاب إلى الحلقة عشان تبدأ تسجيل الحضور.</p><button class="primary" data-open-student-settings><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg> إعدادات الطلاب</button></div>'
     : '<div class="empty">لا يوجد طلاب في هذا السجل.</div>';
 }
 
@@ -809,6 +812,7 @@ function renderDailyTable({
   empty,
 }) {
   const visible = students;
+  const scoring = evaluationEnabled() && items.length > 0;
   const pending = new Set(
     students
       .filter(
@@ -819,7 +823,7 @@ function renderDailyTable({
       .map((student) => student.id),
   );
   $("daily").innerHTML = visible.length
-    ? `<table><thead><tr><th>اسم الطالب</th>${items.map((item) => "<th>" + esc(item) + "</th>").join("")}<th>الحضور</th><th>النقاط</th><th></th></tr></thead><tbody>${visible
+    ? `<table><thead><tr><th>اسم الطالب</th>${items.map((item) => "<th>" + esc(item) + "</th>").join("")}<th>الحضور</th>${scoring ? "<th>النقاط</th>" : ""}<th></th></tr></thead><tbody>${visible
         .map((st) => {
           const blocked = scoringBlocked(selected, st.id);
           const bits = blocked ? null : record(selected, st.id);
@@ -833,13 +837,13 @@ function renderDailyTable({
           return `<tr id="card-${st.id}" tabindex="-1" aria-label="${name}" class="${hideCriteria ? "fold-criteria" : ""}"><td><div class="name row"><span class="avatar">${esc(st.name[0])}</span><button class="plain student-link" data-history="${st.id}">${name}</button></div></td>
  ${items.map((item, j) => `<td class="criterion"><button class="check ${bits?.[j] ? "checked" : ""}" data-id="${st.id}" data-index="${j}" ${blocked || !editable ? "disabled data-score-blocked" : ""} aria-disabled="${blocked || !editable}" aria-label="${name}، ${esc(item)}" aria-pressed="${!!bits?.[j]}"><span aria-hidden="true">${bits?.[j] ? "✓" : '<span class="mobile">○</span>'}</span><span class="mobile">${esc(item)}</span></button></td>`).join("")}
  <td class="attendance-cell"><small class="mobile">الحضور</small>${attendanceControl(selected, st, editable)}</td>
- <td class="total">${score !== undefined ? `<span class="score" dir="ltr">${score} / ${items.length}</span>` : "<small>لم يُقيّم</small>"}<small class="card-save" id="save-${st.id}" role="status">${cardFeedback(cardSaves.get(saveKey(iso(selected), st.id)), st.id)}</small></td>
+ ${scoring ? `<td class="total">${score !== undefined ? `<span class="score" dir="ltr">${score} / ${items.length}</span>` : "<small>لم يُقيّم</small>"}<small class="card-save" id="save-${st.id}" role="status">${cardFeedback(cardSaves.get(saveKey(iso(selected), st.id)), st.id)}</small></td>` : ""}
  <td class="actions"><div class="card-tools">
- ${editable && !hideCriteria ? `<button data-full="${st.id}">النقاط كاملة</button>` : ""}
- ${editable && (pending.size > 1 || (pending.size === 1 && !pending.has(st.id))) ? `<button data-next="${st.id}">التالي غير المقيّم</button>` : ""}
+ ${scoring && editable && !hideCriteria ? `<button data-full="${st.id}">النقاط كاملة</button>` : ""}
+ ${scoring && editable && (pending.size > 1 || (pending.size === 1 && !pending.has(st.id))) ? `<button data-next="${st.id}">التالي غير المقيّم</button>` : ""}
  </div>
- ${editable && !blocked ? (bits ? `<button class="plain" data-clear="${st.id}">إلغاء التقييم</button>` : `<button class="plain" data-zero="${st.id}">تسجيل صفر</button>`) : ""}
- ${edit ? `<small class="edit-summary">${esc(edit)}</small>` : ""}</td></tr>`;
+ ${scoring && editable && !blocked ? (bits ? `<button class="plain" data-clear="${st.id}">إلغاء التقييم</button>` : `<button class="plain" data-zero="${st.id}">تسجيل صفر</button>`) : ""}
+ ${scoring && edit ? `<small class="edit-summary">${esc(edit)}</small>` : ""}</td></tr>`;
         })
         .join("")}</tbody></table>`
     : hasStudents
@@ -995,7 +999,9 @@ function renderWeeklyTable(saturday, offsets, empty) {
 
 // Bind the empty-roster shortcut without exposing a module function on window.
 document.querySelector(".panel").addEventListener("click", (event) => {
-  if (event.target.closest("[data-open-student-settings]")) openSettings(true);
+  if (event.target.closest("[data-open-student-settings]")) openSettings("students");
+  if (event.target.closest("[data-open-circle-settings]")) openSettings("circles");
+  if (event.target.closest("[data-open-evaluation-settings]")) openSettings("evaluation");
 });
 
 function render() {
@@ -1013,7 +1019,8 @@ function render() {
   if (!recitation) selected = nearestDisplayedDay(selected);
   const end = plus(s, evaluationOffsets.at(-1));
   const idx = dayIndex(selected),
-    items = criteriaFor(selected);
+    items = evaluationEnabled() ? criteriaFor(selected) : [];
+  const scoredDay = evaluationEnabled() && items.length > 0;
   const isRecitation = recitationDays(selected).includes(idx);
   const dayOpen =
     activeDays(selected).includes(idx) && (!recitation || isRecitation);
@@ -1033,11 +1040,11 @@ function render() {
     (student) => record(selected, student.id) !== null,
   ).length;
   const visible =
-    pendingOnly && dayOpen
+    scoredDay && pendingOnly && dayOpen
       ? eligible.filter((student) => record(selected, student.id) === null)
       : active;
   $("first-pending").hidden =
-    weekly || recitation || !pendingOnly || !editable || !visible.length;
+    !scoredDay || weekly || recitation || !pendingOnly || !editable || !visible.length;
   $("first-pending").onclick = () => focusPendingStudent(null);
   $("student-search").hidden = weekly || emptyRecitation || !active.length;
   updateStudentMatches();
@@ -1048,7 +1055,7 @@ function render() {
   $("attendance-batch").hidden =
     weekly || recitation || !canEditDay(selected) || !dayOpen;
   $("day-review").hidden = weekly || recitation || closed || !active.length;
-  $("pending-only").hidden = weekly || recitation || !dayOpen;
+  $("pending-only").hidden = !scoredDay || weekly || recitation || !dayOpen;
   $("pending-only").setAttribute("aria-pressed", pendingOnly);
   $("week-date").value = iso(selected);
   $("range").textContent = format(s) + " – " + format(end);
@@ -1059,7 +1066,8 @@ function render() {
     ? "الترتيب الأسبوعي"
     : recitation
       ? "التسميع (الحفظ)"
-      : "تقييم الطلاب";
+      : evaluationEnabled() ? "تقييم الطلاب" : "سجل حضور وغياب";
+  $("today-tab-label").textContent = evaluationEnabled() ? "التقييم اليومي" : "سجل حضور وغياب";
   $("days").hidden = weekly || emptyRecitation;
   $("daily").hidden = weekly || recitation || closed;
   $("recitation-entries").hidden = !recitation || emptyRecitation;
@@ -1075,10 +1083,8 @@ function render() {
         : "تسميع " + format(selected)
       : DAYS[idx] + " · " + format(selected) +
         (isRecitation ? " · تسميع" : "") +
-        " · " +
-        items.length +
-        " نقاط";
-  $("progress").hidden = recitation || closed;
+        (scoredDay ? " · " + items.length + " نقاط" : "");
+  $("progress").hidden = !scoredDay || recitation || closed;
   $("progress").innerHTML = weekly
     ? `المجموع من ${offsets.filter(i => !isClosed(plus(s, i))).reduce((sum, i) => sum + criteriaFor(plus(s, i)).length, 0)} نقطة`
     : `تم تقييم ${done} من ${eligible.length}<span class="progress"><i style="width:${eligible.length ? (100 * done) / eligible.length : 0}%"></i></span>`;
@@ -1087,7 +1093,7 @@ function render() {
     : weekly
       ? "الشرطة تعني أن التقييم لم يُسجّل"
       : dayOpen
-        ? "كل علامة صح تساوي نقطة"
+        ? scoredDay ? "كل علامة صح تساوي نقطة" : "سجّل حالة حضور كل طالب."
         : "هذا اليوم مغلق للتسجيل، والسجل السابق متاح للعرض.";
   $("days").style.setProperty("--day-count", offsets.length);
   $("days").innerHTML = offsets
@@ -1104,6 +1110,17 @@ function render() {
       }),
   );
   const empty = emptyRosterMarkup();
+  const guide = $("welcome-guide");
+  const onboarding = state.needs_onboarding;
+  $("filters").hidden = onboarding;
+  guide.hidden = !onboarding && !(weekly && !evaluationEnabled() && active.length);
+  guide.innerHTML = onboarding
+    ? '<h2>أهلًا بك في سجلّ التحفيظ</h2><p>أنشئ حلقة وأضف طلابًا إليها للبدء.</p><button class="primary" data-open-circle-settings>إنشاء حلقة</button>'
+    : '<h2>نظام النقاط متوقف</h2>' + (state.is_admin ? '<button data-open-evaluation-settings>إعداد نظام النقاط</button>' : '');
+  if (onboarding || (weekly && !evaluationEnabled() && active.length)) {
+    $("daily").hidden = $("weekly").hidden = $("recitation-entries").hidden = $("recitation-empty").hidden = true;
+    return;
+  }
   if (recitation) {
     $("daily").replaceChildren();
     recitationView.render(
@@ -1129,8 +1146,13 @@ function render() {
     button.onclick = () => openHistory(button.dataset.history);
   });
 }
+function closeSettings() {
+  $("modal").hidden = true;
+  $("tracker-page").hidden = false;
+}
 function showSettingsTab(tab) {
   const panels = {
+    evaluation: "evaluation-form",
     criteria: "criteria-form",
     students: "students-settings",
     circles: "circle-form",
@@ -1196,7 +1218,17 @@ $("circle-form").onsubmit = async (event) => {
   event.preventDefault();
   const id = $("circle-edit").value || undefined;
   const name = $("circle-name").value.trim();
-  if (await act({ action: "save_circle", id, name })) {
+  const saved = await act({ action: "save_circle", id, name });
+  if (saved) {
+    if (saved.batch_result?.circle_id) {
+      try {
+        await loadState(saved.batch_result.circle_id);
+        openSettings("students");
+      } catch (failure) {
+        $("message").textContent = failure.message;
+        return;
+      }
+    }
     loadCircleEditor();
     loadAccountEditor();
     $("message").textContent = "تم حفظ الحلقة.";
@@ -1252,6 +1284,7 @@ function loadCriteriaEditor() {
   criteriaFor(parse($("criteria-day").value)).forEach((label) =>
     appendCriterion(label),
   );
+  if (!$("criteria-fields").children.length) appendCriterion();
   $("message").textContent = "";
 }
 function loadWeekdayEditor() {
@@ -1280,18 +1313,22 @@ function loadCriteriaDates() {
     $("criteria-day").value = iso(selected);
   loadCriteriaEditor();
 }
-function openSettings(students = false) {
+function openSettings(tab) {
   if (!ready || busy || !state.is_admin) return;
-  $("modalTitle").textContent = "الإعدادات";
+  $("modalTitle").textContent = "إعدادات · " + (state.circles[state.circle_id] || "");
+  $("evaluation-enabled").checked = evaluationEnabled();
+  $("criteria-tab").hidden = !evaluationEnabled();
   loadCriteriaDates();
   loadWeekdayEditor();
   loadRecitationEditor();
   loadCircleEditor();
   loadAccountEditor();
-  showSettingsTab(
-    students ? "students" : recitation ? "recitation-settings" : "criteria",
-  );
-  $("modal").showModal();
+  showSettingsTab(tab || "evaluation");
+  $("tracker-page").hidden = true;
+  $("modal").hidden = false;
+  $("modalTitle").setAttribute("tabindex", "-1");
+  $("modalTitle").focus();
+  window.scrollTo(0, 0);
 }
 function loadRecitationEditor() {
   const days = recitationDays(selected);
@@ -1339,7 +1376,20 @@ $("weekdays-form").onsubmit = async (event) => {
     $("message").textContent = "تم حفظ أيام الحضور.";
   }
 };
-$("close").onclick = () => $("modal").close();
+$("close").onclick = closeSettings;
+$("evaluation-tab").onclick = () => showSettingsTab("evaluation");
+$("evaluation-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (await act({ action: "set_evaluation_enabled", enabled: $("evaluation-enabled").checked })) {
+    $("criteria-tab").hidden = !evaluationEnabled();
+    $("evaluation-enabled").checked = evaluationEnabled();
+    if (evaluationEnabled()) {
+      loadCriteriaDates();
+      showSettingsTab("criteria");
+    }
+    $("message").textContent = "تم حفظ إعداد نظام النقاط.";
+  }
+};
 $("settings").onclick = () => openSettings();
 $("criteria-tab").onclick = () => showSettingsTab("criteria");
 $("students-tab").onclick = () => showSettingsTab("students");
@@ -1369,16 +1419,19 @@ $("criteria-form").onsubmit = async (event) => {
   }
 };
 $("weekTab").onclick = () => {
+  closeSettings();
   recitation = false;
   weekly = true;
   render();
 };
 $("recitationTab").onclick = () => {
+  closeSettings();
   recitation = true;
   weekly = pendingOnly = false;
   render();
 };
 $("todayTab").onclick = () => {
+  closeSettings();
   recitation = false;
   weekly = false;
   render();
@@ -1548,6 +1601,10 @@ $("active-circle").onchange = async (event) => {
   $("app").setAttribute("inert", "");
   try {
     await loadState(circle);
+    if (!$("modal").hidden) {
+      busy = false;
+      openSettings();
+    }
     error("");
   } catch (failure) {
     event.target.value = state.circle_id || "";

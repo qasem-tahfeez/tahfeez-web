@@ -135,7 +135,7 @@ def monthly_workbook_bytes(state, month, circle_name):
             if status in counts:
                 counts[status] += 1
             bits = records.get(day, {}).get(sid)
-            if bits is not None and not scoring_blocked(state, day, sid):
+            if state.get("evaluation_enabled") is not False and bits is not None and not scoring_blocked(state, day, sid):
                 points += sum(bits)
                 maximum += available
         if student.get("archived") and not maximum and not any(counts.values()):
@@ -177,11 +177,11 @@ def daily_sheet(state, only_week):
             if sid not in names:
                 continue
             participants.add(sid)
-            bits = [0] * len(labels) if scoring_blocked(state, day, sid) else day_records.get(sid)
+            bits = None if state.get("evaluation_enabled") is False else ([0] * len(labels) if scoring_blocked(state, day, sid) else day_records.get(sid))
             points = dict(zip(labels, bits or []))
             edit = day_edits.get(sid, {})
             daily.append([day, day_name, names[sid], sum(bits) if bits is not None else None,
-                          len(labels), day_notes.get(sid), ATTENDANCE_LABELS.get(day_attendance.get(sid)),
+                          len(labels) if state.get("evaluation_enabled") is not False else None, day_notes.get(sid), ATTENDANCE_LABELS.get(day_attendance.get(sid)),
                           edit.get("by"), edit.get("at"),
                           {"save": "حفظ النقاط", "clear": "إلغاء التقييم"}.get(edit.get("kind")),
                           *[points.get(label) for label in criteria_labels]])
@@ -192,6 +192,8 @@ def daily_sheet(state, only_week):
 def workbook_bytes(state, only_week=None):
     """Generate an XLSX for one circle, optionally limited to one week."""
     state = without_closed_days(state)
+    if state.get("evaluation_enabled") is False:
+        state = {**state, "records": {}, "score_edits": {}}
     daily, daily_widths, participants = daily_sheet(state, only_week)
     columns = report_offsets(state, report_weeks(state, only_week))
     weekly = [["بداية الأسبوع", "الطالب", *[DAYS[i] for i in columns],

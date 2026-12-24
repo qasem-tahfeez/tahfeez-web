@@ -14,7 +14,7 @@ NO_SCORE_ATTENDANCE = {"absent", "excused"}
 
 
 def initial_state():
-    return {"students": [], "records": {}}
+    return {"students": [], "records": {}, "evaluation_enabled": False, "custom_criteria": True}
 
 
 def criteria_for(state, day):
@@ -29,6 +29,8 @@ def criteria_for(state, day):
     ]
     if applicable:
         return schedule[max(applicable)]
+    if state.get("custom_criteria"):
+        return []
     return RECITATION_ITEMS if is_recitation_day(state, day) else ITEMS
 
 
@@ -64,6 +66,8 @@ def scoring_blocked(state, day, student_id):
 
 def daily_score(state, day, student_id):
     """Return zero for absence, or None when points have not been entered."""
+    if state.get("evaluation_enabled") is False or not criteria_for(state, date.fromisoformat(day)):
+        return None
     if scoring_blocked(state, day, student_id):
         return 0
     bits = state["records"].get(day, {}).get(student_id)
@@ -449,6 +453,10 @@ DATED_ACTIONS = {"save_weekdays", "save_recitation_days", "set_criteria", "save_
 def apply_action(state, payload, edited_by=None):
     """Apply one validated change to the selected circle."""
     action = payload.get("action")
+    if action in ("save_record", "clear_record", "set_criteria") and state.get("evaluation_enabled") is False:
+        raise ValueError("فعّل نظام النقاط من إعدادات الحلقة أولًا.")
+    if action == "save_record" and not criteria_for(state, parse_action_day(payload.get("date", ""))):
+        raise ValueError("أضف بنود تقييم لهذا اليوم أولًا.")
     if action in STUDENT_ACTIONS:
         return update_student_list(state, action, payload)
     if action == "set_day_closed":

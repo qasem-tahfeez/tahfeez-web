@@ -59,7 +59,7 @@
               >
                 <path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1" />
               </svg>
-              التقييم اليومي</button
+              <span id="today-tab-label">التقييم اليومي</span></button
             ><button id="weekTab" aria-pressed="false">
               <svg
                 width="20"
@@ -155,7 +155,7 @@
           </button>
         </div>
       </header>
-      <main class="wrap">
+      <main id="tracker-page" class="wrap">
         <div class="row circle-bar">
           <div class="row">
             <label for="active-circle">الحلقة</label
@@ -293,6 +293,7 @@
         <div id="days" class="days"></div>
         <div id="error" role="alert"></div>
         <section class="panel">
+          <div id="welcome-guide" class="empty" aria-live="polite" hidden></div>
           <div class="row between tools">
             <div>
               <h2 id="heading">سجلّ الطلاب</h2>
@@ -446,10 +447,10 @@
         <button id="batch-clear" class="danger" hidden>إزالة تسجيل اليوم</button>
         <p id="day-tools-error" class="danger" role="alert"></p>
       </dialog>
-      <dialog id="modal">
+      <section id="modal" class="wrap settings-page panel" aria-labelledby="modalTitle" hidden>
         <div class="row between">
           <h2 id="modalTitle"></h2>
-          <button class="plain" id="close" aria-label="إغلاق">
+          <button class="plain" id="close" aria-label="العودة إلى السجل">
             <svg
               width="20"
               height="20"
@@ -466,6 +467,7 @@
           </button>
         </div>
         <div class="row settings-tabs">
+          <button id="evaluation-tab" aria-pressed="false">نظام النقاط</button>
           <button id="criteria-tab" aria-pressed="true">بنود التقييم</button>
           <button id="weekdays-tab" aria-pressed="false">أيام الحضور</button>
           <button id="recitation-settings-tab" aria-pressed="false">
@@ -475,6 +477,15 @@
           <button id="circles-tab" aria-pressed="false">الحلقات</button>
           <button id="accounts-tab" aria-pressed="false">المستخدمون</button>
         </div>
+        <form id="evaluation-form" hidden>
+          <h3>نظام النقاط لهذه الحلقة</h3>
+          <label class="row repeat">
+            <input type="checkbox" id="evaluation-enabled" />
+            تفعيل تقييم الطلاب بالنقاط
+          </label>
+          <p class="muted">الحلقات الجديدة تبدأ بسجل حضور وغياب. بعد التفعيل اختر بنود التقييم لكل يوم من أيام الحلقة.</p>
+          <button class="primary">حفظ نظام النقاط</button>
+        </form>
         <form id="criteria-form">
           <label for="criteria-day">يوم التقييم</label>
           <select id="criteria-day"></select>
@@ -582,7 +593,7 @@
           <button class="primary">حفظ المستخدم</button>
         </form>
         <p id="message" role="alert" class="danger"></p>
-      </dialog>
+      </section>
     </div>
     <dialog id="export-modal" aria-labelledby="export-heading">
       <div class="row between">
