@@ -1,4 +1,4 @@
-import { createRecitationView } from "./recitation.js";
+import { createRecitationView } from "./recitation.js?v=absence-homework-1";
 
 const DAYS = [
   "السبت",
@@ -675,7 +675,7 @@ function openDayTools(batch) {
     save.onclick = async () => {
       const entries = choices.map(({ value: id, checked }) => ({
         id, before: previous.get(id), after: checked ? "present" : "absent",
-      })).filter(({ before, after }) => before !== after);
+      })).filter(({ before, after }) => before !== after || after === "absent");
       if (!entries.length || await act({ action: "save_attendance_batch", date, entries }))
         dialog.close();
     };

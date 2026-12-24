@@ -7,7 +7,7 @@ import re
 from secrets import token_bytes
 from uuid import uuid4
 
-from .schedule import without_closed_days
+from .schedule import recitation_assignment_due, without_closed_days
 
 
 DEFAULT_CIRCLE = "default"
@@ -85,6 +85,15 @@ def public_state(state, actor, requested):
     key, circle, allowed = select_circle(state, actor, requested)
     circle = without_closed_days(circle)
     response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
+    if circle.get("absence_homework"):
+        links = {day: dict(values) for day, values in response.get("recitation_due", {}).items()}
+        for day, values in circle["absence_homework"].items():
+            for student in values:
+                if circle.get("attendance", {}).get(day, {}).get(student) != "absent":
+                    continue
+                if due := recitation_assignment_due(circle, day, student):
+                    links.setdefault(day, {})[student] = due
+        response["recitation_due"] = links
     response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
     response["can_manage_circle"] = True
     response["needs_onboarding"] = actor["admin"] and needs_onboarding(state)

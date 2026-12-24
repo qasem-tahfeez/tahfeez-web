@@ -4,7 +4,7 @@
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
-from .schedule import active_days, is_recitation_day, next_recitation_day, week_start
+from .schedule import active_days, is_recitation_day, next_recitation_day, recitation_assignment_due, week_start
 
 
 ITEMS = ["صلاة المغرب في المسجد", "الانتباه والمشاركة (القراءة)", "الأدب وترك الحديث الجانبي"]
@@ -190,43 +190,65 @@ def save_recitation_days(state, day, offsets):
     state.setdefault("recitation_schedule", {})[day.isoformat()] = sorted(set(offsets))
 
 
+def reverse_absence_homework(state, key, student_id, marker):
+    progress = state.get("homework_progress", {})
+    if progress.get(key, {}).get(student_id) == "missed":
+        if marker["progress"]:
+            progress.setdefault(key, {})[student_id] = marker["progress"]
+        else:
+            remove_daily_entry(progress, key, student_id)
+    due = marker.get("due")
+    if not due:
+        return
+    homework = state.get("homework", {})
+    if (homework.get(due, {}).get(student_id) != marker.get("carried", marker["text"])
+            or progress.get(due, {}).get(student_id)
+            or state.get("recited", {}).get(due, {}).get(student_id)):
+        return
+    if marker.get("due_before"):
+        homework.setdefault(due, {})[student_id] = marker["due_before"]
+    else:
+        remove_daily_entry(homework, due, student_id)
+    links = state.get("recitation_due", {})
+    if "previous_due" in marker and links.get(key, {}).get(student_id) == due:
+        if marker["previous_due"]:
+            links[key][student_id] = marker["previous_due"]
+        else:
+            remove_daily_entry(links, key, student_id)
+
+
 def update_absence_homework(state, day, student_id, status):
-    """Track automatic changes so attendance corrections preserve manual work."""
+    """Carry missed work forward and track automatic changes for attendance corrections."""
     key = day.isoformat()
     markers = state.get("absence_homework", {})
     marker = markers.get(key, {}).get(student_id)
-    homework = state.get("homework", {})
-    progress = state.get("homework_progress", {})
     if status != "absent":
-        if not marker:
-            return
-        if progress.get(key, {}).get(student_id) == "missed":
-            previous = marker["progress"]
-            if previous:
-                progress.setdefault(key, {})[student_id] = previous
-            else:
-                remove_daily_entry(progress, key, student_id)
-        due = marker.get("due")
-        if (due and homework.get(due, {}).get(student_id) == marker["text"]
-                and not progress.get(due, {}).get(student_id)
-                and not state.get("recited", {}).get(due, {}).get(student_id)):
-            remove_daily_entry(homework, due, student_id)
-        remove_daily_entry(markers, key, student_id)
+        if marker:
+            reverse_absence_homework(state, key, student_id, marker)
+            remove_daily_entry(markers, key, student_id)
         return
 
+    homework = state.get("homework", {})
     text = homework.get(key, {}).get(student_id)
-    if marker or day.weekday() != 0 or not is_recitation_day(state, day) or not text:
+    if not is_recitation_day(state, day) or not text or (marker and marker.get("due")):
         return
-    previous = progress.get(key, {}).get(student_id, "")
-    state.setdefault("homework_progress", {}).setdefault(key, {})[student_id] = "missed"
-    next_monday = day + timedelta(days=7)
-    target = next_monday if is_recitation_day(state, next_monday) else next_recitation_day(state, day)
-    marker = {"progress": previous, "text": text}
+    progress = state.setdefault("homework_progress", {})
+    marker = marker or {"progress": progress.get(key, {}).get(student_id, ""), "text": text}
+    progress.setdefault(key, {})[student_id] = "missed"
+    next_same_day = day + timedelta(days=7)
+    target = (next_same_day if is_recitation_day(state, next_same_day)
+              else next_recitation_day(state, week_start(day) + timedelta(days=6)))
     if target:
         due = target.isoformat()
-        if not homework.get(due, {}).get(student_id):
-            homework.setdefault(due, {})[student_id] = text
-            marker["due"] = due
+        existing = homework.get(due, {}).get(student_id, "")
+        carried = existing if existing == text or existing.endswith("؛ " + text) else "؛ ".join(filter(None, (existing, text)))
+        if (len(carried) <= 300 and not progress.get(due, {}).get(student_id)
+                and not state.get("recited", {}).get(due, {}).get(student_id)):
+            links = state.setdefault("recitation_due", {})
+            marker.update(due=due, due_before=existing, carried=carried,
+                          previous_due=links.get(key, {}).get(student_id))
+            links.setdefault(key, {})[student_id] = due
+            homework.setdefault(due, {})[student_id] = carried
     state.setdefault("absence_homework", {}).setdefault(key, {})[student_id] = marker
 
 
@@ -263,7 +285,7 @@ def save_attendance_batch(state, day, entries):
         raise ValueError("بيانات الحضور غير صحيحة.")
     active = {s["id"] for s in state["students"] if not s.get("archived")}
     current = state.get("attendance", {}).get(day, {})
-    changes, seen = [], set()
+    changes, seen, unchanged_absent = [], set(), []
     for item in entries:
         if not isinstance(item, dict):
             raise ValueError("بيانات الحضور غير صحيحة.")
@@ -274,12 +296,16 @@ def save_attendance_batch(state, day, entries):
             raise ValueError("بيانات الحضور غير صحيحة.")
         seen.add(sid)
         if current.get(sid, "") == after:
+            if after == "absent":
+                unchanged_absent.append(sid)
             continue
         if current.get(sid, "") != before:
             raise AccessError(409, "تغيّر الحضور. حدّث السجل وراجع القائمة.")
         changes.append({"id": sid, "before": before, "after": after})
     for change in changes:
         save_attendance(state, day, change["id"], change["after"])
+    for sid in unchanged_absent:
+        update_absence_homework(state, date.fromisoformat(day), sid, "absent")
     return {"undo": {"date": day, "field": "attendance", "changes": changes}}
 
 
@@ -348,7 +374,7 @@ def validate_recitation_entry(state, day, student_id, payload, next_due):
         ):
             raise ValueError("اكتب كل حقل في سطر واحد بحد أقصى 300 حرف.")
     key = day.isoformat()
-    due = state.get("recitation_due", {}).get(key, {}).get(student_id)
+    due = recitation_assignment_due(state, key, student_id)
     if not due or due in state.get("closed_days", {}):
         due = next_due
     if due != payload.get("due"):
@@ -371,6 +397,8 @@ def write_recitation_entry(state, key, student_id, recited, required, due):
         if required:
             homework.setdefault(due, {})[student_id] = required
             state.setdefault("recitation_due", {}).setdefault(key, {})[student_id] = due
+            if state.get("attendance", {}).get(due, {}).get(student_id) == "absent":
+                update_absence_homework(state, date.fromisoformat(due), student_id, "absent")
         else:
             remove_daily_entry(homework, due, student_id)
 

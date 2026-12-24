@@ -24,6 +24,15 @@ def recitation_days(state, day):
     return sorted(set(schedule.get(latest, [2])) & set(active_days(state, day)))
 
 
+def recitation_assignment_due(state, key, student):
+    due = state.get("recitation_due", {}).get(key, {}).get(student)
+    if state.get("attendance", {}).get(key, {}).get(student) == "absent":
+        carry = state.get("absence_homework", {}).get(key, {}).get(student, {}).get("due")
+        if carry and carry not in state.get("closed_days", {}):
+            return carry
+    return due
+
+
 def without_closed_days(state):
     """Return the reporting view while keeping the original records intact."""
     closed = state.get("closed_days", {})

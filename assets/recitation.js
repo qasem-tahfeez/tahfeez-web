@@ -23,11 +23,12 @@ export function createRecitationView({
     return state.homework_progress?.[date]?.[id] || "";
   }
   function homeworkMarkup(date, student, homework, editable) {
+    if (context().state.attendance?.[date]?.[student.id] === "absent") {
+      const assigned = homework ? `<small>مطلوب التسميع: ${esc(homework)}</small>` : "";
+      return `<div class="homework-summary">${assigned}<small>${homework ? "غائب · لم يتمّ" : "غائب"}</small></div>`;
+    }
     if (!homework) return "";
     const status = homeworkStatus(date, student.id);
-    if (context().state.attendance?.[date]?.[student.id] === "absent") {
-      return `<div class="homework-summary"><small>مطلوب التسميع: ${esc(homework)}</small><small>غائب · لم يتمّ</small></div>`;
-    }
     const control = editable
       ? `<select class="attendance-select homework-control" data-homework-progress="${student.id}" aria-label="إنجاز التسميع: ${esc(student.name)}">
       <option value="">اختر حالة الإنجاز</option>
