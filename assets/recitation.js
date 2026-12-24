@@ -23,9 +23,11 @@ export function createRecitationView({
     return state.homework_progress?.[date]?.[id] || "";
   }
   function homeworkMarkup(date, student, homework, editable) {
-    if (context().state.attendance?.[date]?.[student.id] === "absent") {
+    const attendance = context().state.attendance?.[date]?.[student.id];
+    if (attendance === "absent" || attendance === "excused") {
+      const label = attendance === "excused" ? "غائب بعذر" : "غائب";
       const assigned = homework ? `<small>مطلوب التسميع: ${esc(homework)}</small>` : "";
-      return `<div class="homework-summary absence-summary">${assigned}<small>${homework ? "غائب · لم يسمع" : "غائب"}</small></div>`;
+      return `<div class="homework-summary absence-summary">${assigned}<small>${label}${homework ? " · لم يسمع" : ""}</small></div>`;
     }
     if (!homework) return "";
     const status = homeworkStatus(date, student.id);

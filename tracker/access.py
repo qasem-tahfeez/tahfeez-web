@@ -7,7 +7,7 @@ import re
 from secrets import token_bytes
 from uuid import uuid4
 
-from .schedule import recitation_assignment_due, without_closed_days
+from .schedule import MISSED_ATTENDANCE_STATUSES, recitation_assignment_due, without_closed_days
 
 
 DEFAULT_CIRCLE = "default"
@@ -89,7 +89,7 @@ def public_state(state, actor, requested):
         links = {day: dict(values) for day, values in response.get("recitation_due", {}).items()}
         for day, values in circle["absence_homework"].items():
             for student in values:
-                if circle.get("attendance", {}).get(day, {}).get(student) != "absent":
+                if circle.get("attendance", {}).get(day, {}).get(student) not in MISSED_ATTENDANCE_STATUSES:
                     continue
                 if due := recitation_assignment_due(circle, day, student):
                     links.setdefault(day, {})[student] = due

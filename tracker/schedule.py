@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 DAYS = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"]
 DEFAULT_DAYS = (0, 1, 2, 3, 4)
+MISSED_ATTENDANCE_STATUSES = frozenset({"absent", "excused"})
 
 def week_start(day):
     return day - timedelta(days=(day.weekday() - 5) % 7)
@@ -26,7 +27,7 @@ def recitation_days(state, day):
 
 def recitation_assignment_due(state, key, student):
     due = state.get("recitation_due", {}).get(key, {}).get(student)
-    if state.get("attendance", {}).get(key, {}).get(student) == "absent":
+    if state.get("attendance", {}).get(key, {}).get(student) in MISSED_ATTENDANCE_STATUSES:
         carry = state.get("absence_homework", {}).get(key, {}).get(student, {}).get("due")
         if carry and carry not in state.get("closed_days", {}):
             return carry

@@ -4,13 +4,13 @@
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
-from .schedule import active_days, is_recitation_day, next_recitation_day, recitation_assignment_due, week_start
+from .schedule import (MISSED_ATTENDANCE_STATUSES, active_days, is_recitation_day,
+                       next_recitation_day, recitation_assignment_due, week_start)
 
 
 ITEMS = ["صلاة المغرب في المسجد", "الانتباه والمشاركة (القراءة)", "الأدب وترك الحديث الجانبي"]
 RECITATION_ITEMS = ["صلاة المغرب في المسجد", "الأدب وترك الحديث الجانبي", "الالتزام بالمطلوب (الحفظ)", "جودة الحفظ"]
 ATTENDANCE_LABELS = {"present": "حاضر", "absent": "غائب", "excused": "بعذر"}
-NO_SCORE_ATTENDANCE = {"absent", "excused"}
 
 
 def initial_state():
@@ -61,7 +61,7 @@ def set_criteria(state, day, labels, repeat):
 
 
 def scoring_blocked(state, day, student_id):
-    return state.get("attendance", {}).get(day, {}).get(student_id) in NO_SCORE_ATTENDANCE
+    return state.get("attendance", {}).get(day, {}).get(student_id) in MISSED_ATTENDANCE_STATUSES
 
 
 def daily_score(state, day, student_id):
@@ -222,7 +222,7 @@ def update_absence_homework(state, day, student_id, status):
     key = day.isoformat()
     markers = state.get("absence_homework", {})
     marker = markers.get(key, {}).get(student_id)
-    if status != "absent":
+    if status not in MISSED_ATTENDANCE_STATUSES:
         if marker:
             reverse_absence_homework(state, key, student_id, marker)
             remove_daily_entry(markers, key, student_id)
@@ -397,8 +397,9 @@ def write_recitation_entry(state, key, student_id, recited, required, due):
         if required:
             homework.setdefault(due, {})[student_id] = required
             state.setdefault("recitation_due", {}).setdefault(key, {})[student_id] = due
-            if state.get("attendance", {}).get(due, {}).get(student_id) == "absent":
-                update_absence_homework(state, date.fromisoformat(due), student_id, "absent")
+            status = state.get("attendance", {}).get(due, {}).get(student_id)
+            if status in MISSED_ATTENDANCE_STATUSES:
+                update_absence_homework(state, date.fromisoformat(due), student_id, status)
         else:
             remove_daily_entry(homework, due, student_id)
 
@@ -432,8 +433,8 @@ def save_homework_progress(state, day, student_id, status):
         raise ValueError("لا يوجد واجب تسميع مستحق لهذا الطالب.")
     if status not in ("", "done", "partial", "missed", "weak"):
         raise ValueError("اختر حالة إنجاز صحيحة.")
-    if state.get("attendance", {}).get(day, {}).get(student_id) == "absent":
-        raise ValueError("صحّح حالة الحضور قبل تغيير إنجاز الطالب الغائب.")
+    if scoring_blocked(state, day, student_id):
+        raise ValueError("صحّح حالة الحضور قبل تغيير إنجاز الطالب الغائب أو المسجّل بعذر.")
 
     if status in ("missed", "weak"):
         due = state.get("recitation_due", {}).get(day, {}).get(student_id)
@@ -496,19 +497,21 @@ def apply_action(state, payload, edited_by=None):
         days = state.setdefault("closed_days", {})
         if closed == (key in days):
             return None
-        absentees = [
-            student["id"] for student in state["students"]
+        attendance = state.get("attendance", {}).get(key, {})
+        absentees = {
+            student["id"]: attendance[student["id"]]
+            for student in state["students"]
             if not student.get("archived")
-            and state.get("attendance", {}).get(key, {}).get(student["id"]) == "absent"
-        ]
+            and attendance.get(student["id"]) in MISSED_ATTENDANCE_STATUSES
+        }
         if closed:
             for sid in absentees:
                 update_absence_homework(state, day, sid, "")
             days[key] = True
         else:
             days.pop(key)
-            for sid in absentees:
-                update_absence_homework(state, day, sid, "absent")
+            for sid, status in absentees.items():
+                update_absence_homework(state, day, sid, status)
         return None
     if action not in DATED_ACTIONS:
         raise ValueError("الأمر غير معروف.")

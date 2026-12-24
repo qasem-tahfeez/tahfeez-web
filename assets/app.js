@@ -1,4 +1,4 @@
-import { createRecitationView } from "./recitation.js?v=absence-homework-2";
+import { createRecitationView } from "./recitation.js?v=absence-homework-3";
 
 const DAYS = [
   "السبت",
