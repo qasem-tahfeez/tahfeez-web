@@ -35,12 +35,12 @@ def criteria_for(state, day):
 
 
 def set_criteria(state, day, labels, repeat):
-    if not isinstance(labels, list) or not 1 <= len(labels) <= 20 or any(
+    if not isinstance(labels, list) or not (0 if state.get("custom_criteria") else 1) <= len(labels) <= 20 or any(
         not isinstance(label, str) or not label.strip() or len(label.strip()) > 100
         or any(ord(char) < 32 for char in label)
         for label in labels
     ):
-        raise ValueError("أدخل من 1 إلى 20 بندًا، وبحد أقصى 100 حرف للبند.")
+        raise ValueError("يسمح بحد أقصى 20 بندًا و100 حرف لكل بند. الحلقات القديمة تحتاج بندًا واحدًا على الأقل.")
     labels = [label.strip() for label in labels]
     if len(set(labels)) != len(labels):
         raise ValueError("أسماء البنود يجب أن تكون مختلفة.")

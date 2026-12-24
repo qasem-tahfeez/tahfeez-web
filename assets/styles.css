@@ -1374,3 +1374,18 @@ header nav button[aria-pressed="true"] {
 .destructive-confirmation #confirmation-accept:hover {
   background: #812a23;
 }
+
+.criterion-editor-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+.criterion-editor-row label {
+  grid-column: 1 / -1;
+}
+#criteria-fields .criterion-editor-row input {
+  min-width: 0;
+  margin: 0;
+}

@@ -1113,11 +1113,13 @@ function render() {
   const guide = $("welcome-guide");
   const onboarding = state.needs_onboarding;
   $("filters").hidden = onboarding;
-  guide.hidden = !onboarding && !(weekly && !evaluationEnabled() && active.length);
+  guide.hidden = !onboarding && active.length > 0 && !(weekly && !evaluationEnabled());
   guide.innerHTML = onboarding
     ? '<h2>أهلًا بك في سجلّ التحفيظ</h2><p>أنشئ حلقة وأضف طلابًا إليها للبدء.</p><button class="primary" data-open-circle-settings>إنشاء حلقة</button>'
-    : '<h2>نظام النقاط متوقف</h2>' + (state.is_admin ? '<button data-open-evaluation-settings>إعداد نظام النقاط</button>' : '');
-  if (onboarding || (weekly && !evaluationEnabled() && active.length)) {
+    : !active.length ? empty : '<h2>نظام النقاط متوقف</h2>' + (state.is_admin ? '<button data-open-evaluation-settings>إعداد نظام النقاط</button>' : '');
+  if (onboarding || !active.length || (weekly && !evaluationEnabled())) {
+    renderRoster();
+    $("repeated-homework").hidden = true;
     $("daily").hidden = $("weekly").hidden = $("recitation-entries").hidden = $("recitation-empty").hidden = true;
     return;
   }
@@ -1267,6 +1269,7 @@ function appendCriterion(label = "") {
     return;
   }
   const row = document.createElement("div");
+  row.className = "criterion-editor-row";
   const caption = document.createElement("label");
   const input = document.createElement("input");
   input.id = "criterion-" + (fields.childElementCount + 1);
@@ -1274,8 +1277,20 @@ function appendCriterion(label = "") {
   caption.textContent = "البند " + (fields.childElementCount + 1);
   input.value = label;
   input.maxLength = 100;
-  input.required = true;
-  row.append(caption, input);
+  input.required = !state.custom_criteria;
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "إزالة البند";
+  remove.onclick = () => {
+    row.remove();
+    [...fields.children].forEach((entry, index) => {
+      const label = entry.querySelector("label");
+      const field = entry.querySelector("input");
+      field.id = label.htmlFor = "criterion-" + (index + 1);
+      label.textContent = "البند " + (index + 1);
+    });
+  };
+  row.append(caption, input, remove);
   fields.append(row);
   return input;
 }
@@ -1403,7 +1418,7 @@ $("criteria-form").onsubmit = async (event) => {
   const labels = Array.from(
     $("criteria-fields").querySelectorAll("input"),
     (input) => input.value.trim(),
-  );
+  ).filter(Boolean);
   if (
     await act({
       action: "set_criteria",
