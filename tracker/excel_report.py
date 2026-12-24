@@ -8,6 +8,7 @@ from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
+from .student_profiles import PROFILE_COLUMNS
 from .schedule import DAYS, active_days, recorded_day_keys, week_offsets, week_start, without_closed_days
 from .scoring import (
     ATTENDANCE_LABELS, ITEMS, RECITATION_ITEMS, criteria_for, daily_score, scoring_blocked,
@@ -207,6 +208,17 @@ def workbook_bytes(state, only_week=None):
               ("الترتيب الأسبوعي", weekly, [19, 28] + [15] * len(columns) + [14, 14, 16]),
               ("الطلاب", students, [22, 30, 15])]
     return pack_workbook(sheets)
+
+
+def student_workbook_bytes(state):
+    rows = [[label for _, label, _, _ in PROFILE_COLUMNS]]
+    for student in state["students"]:
+        profile = student.get("profile", {})
+        rows.append([
+            profile.get(key, student["name"] if key == "full_name" else "")
+            for key, _, _, _ in PROFILE_COLUMNS
+        ])
+    return pack_workbook([("بيانات الطلاب", rows, [width for _, _, _, width in PROFILE_COLUMNS])])
 
 
 def pack_workbook(sheets):

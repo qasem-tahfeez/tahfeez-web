@@ -8,6 +8,8 @@ from secrets import token_bytes
 from uuid import uuid4
 
 from .schedule import MISSED_ATTENDANCE_STATUSES, recitation_assignment_due, without_closed_days
+from .student_profiles import save_profiles
+from .student_import import plan_student_import
 
 
 DEFAULT_CIRCLE = "default"
@@ -85,6 +87,10 @@ def public_state(state, actor, requested):
     key, circle, allowed = select_circle(state, actor, requested)
     circle = without_closed_days(circle)
     response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
+    response["students"] = [
+        {key: value for key, value in student.items() if key != "profile"}
+        for student in circle["students"]
+    ]
     if circle.get("absence_homework"):
         links = {day: dict(values) for day, values in response.get("recitation_due", {}).items()}
         for day, values in circle["absence_homework"].items():
@@ -109,6 +115,15 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
     action = payload.get("action")
     if not isinstance(action, str):
         raise ValueError("الأمر غير معروف.")
+    if action == "save_student_profile":
+        return save_profiles(selected, [payload])
+    if action == "import_student_profiles":
+        if not actor["admin"]:
+            raise AccessError(403, "استيراد بيانات الطلاب متاح للمدير فقط.")
+        entries, summary = plan_student_import(selected, payload.get("workbook"))
+        if payload.get("preview") is True or summary["ambiguous_rows"]:
+            return summary
+        return {**summary, **save_profiles(selected, entries, allow_new=True)}
     if action == "set_evaluation_enabled":
         enabled = payload.get("enabled")
         if type(enabled) is not bool:

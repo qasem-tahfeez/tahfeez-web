@@ -5,10 +5,11 @@ import os
 import re
 
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from .access import AccessError, apply_access_action, authenticate, public_state, select_circle
-from .excel_report import monthly_workbook_bytes, requested_month, requested_week, workbook_bytes
+from .excel_report import monthly_workbook_bytes, requested_month, requested_week, student_workbook_bytes, workbook_bytes
+from .student_profiles import read_profile
 from .monthly_messages import monthly_messages
 from .mobile_sync import sync_action
 
@@ -64,6 +65,10 @@ class CloudHandler(BaseHTTPRequestHandler):
 
     def visible_state(self, state):
         actor = self.actor(state)
+        query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        if "student_profile" in query:
+            _, circle, _ = select_circle(state, actor, self.requested_circle())
+            return read_profile(circle, query["student_profile"][0])
         month = requested_month(self.path)
         if month:
             _, circle, _ = select_circle(state, actor, self.requested_circle())
@@ -91,13 +96,19 @@ class CloudHandler(BaseHTTPRequestHandler):
 
     def create_download(self, state):
         key, circle, allowed = select_circle(state, self.actor(state), self.requested_circle())
+        if self.student_export():
+            return student_workbook_bytes(circle)
         month = requested_month(self.path)
         if month:
             return monthly_workbook_bytes(circle, month, allowed[key])
         return workbook_bytes(circle, requested_week(self.path))
 
+    def student_export(self):
+        return parse_qs(urlsplit(self.path).query).get("export") == ["students"]
+
     def send_workbook(self, body):
-        name = quote("تقييم_الطلاب.xlsx")
+        filename = "بيانات_الطلاب.xlsx" if self.student_export() else "تقييم_الطلاب.xlsx"
+        name = quote(filename)
         self.send_response(200)
         self.send_cors_origin()
         self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

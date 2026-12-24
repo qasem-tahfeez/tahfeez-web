@@ -348,10 +348,6 @@ form input:not([type="checkbox"], [type="radio"]) {
 form button.primary {
   width: 100%;
 }
-#roster {
-  max-height: 40vh;
-  overflow: auto;
-}
 #roster div {
   border-top: 1px solid var(--line);
   padding: 8px 0;
@@ -1613,4 +1609,40 @@ header nav button[aria-pressed="true"] {
   .workspace-heading select {
     max-width: 46vw;
   }
+}
+
+.student-directory {
+  margin-block-start: 16px;
+  padding: clamp(12px, 3vw, 24px);
+}
+.student-directory-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+.student-directory-actions h2 {
+  margin: 0;
+}
+#student-profile-form label {
+  display: grid;
+  gap: 5px;
+}
+#student-profile-form input {
+  width: 100%;
+  margin: 0 0 8px;
+}
+#add-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#add-form input {
+  flex: 1 1 185px;
+  margin: 0;
+}
+#add-form button {
+  width: auto;
+}
+.student-directory .student-tools {
+  flex-wrap: wrap;
 }

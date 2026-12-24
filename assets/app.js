@@ -60,9 +60,11 @@ function confirmAction({ title, message, accept, destructive = false }) {
 function error(message) {
   $("error").textContent = message;
   $("error").style.display = message ? "block" : "none";
+  if (rosterTab) $("student-directory-message").textContent = message;
 }
 
 let recitation = false;
+let rosterTab = false;
 let weekly = false,
   ready = false;
 let pendingOnly = false;
@@ -75,6 +77,7 @@ function showLogin(message = "") {
   $("day-tools").close();
   ready = false;
   authorization = "";
+  rosterTab = false;
   state = { students: [], records: {} };
   document
     .querySelectorAll("#app dialog[open]")
@@ -928,7 +931,7 @@ function renderRoster() {
       .map(
         (student) => `
    <div class="row between"><span><button class="plain student-link" data-history="${student.id}">${esc(student.name)}</button> ${student.archived ? "<small>مؤرشف</small>" : ""}</span>
-     <span class="student-tools">${
+     <span class="student-tools"><button type="button" data-profile="${student.id}">البيانات</button>${
        student.archived
          ? `<button class="plain" type="button" data-restore="${student.id}">استعادة</button>
           <button class="plain danger" type="button" data-delete="${student.id}">حذف نهائي</button>`
@@ -937,6 +940,9 @@ function renderRoster() {
      </span></div>`,
       )
       .join("") || '<p class="muted">لا يوجد طلاب بعد</p>';
+  $("roster").querySelectorAll("[data-profile]").forEach((button) => {
+    button.onclick = () => openStudentProfile(button.dataset.profile);
+  });
   document.querySelectorAll("[data-archive]").forEach((button) => {
     button.onclick = () =>
       act({ action: "archive_student", id: button.dataset.archive });
@@ -1001,7 +1007,7 @@ function renderWeeklyTable(saturday, offsets, empty) {
 
 // Bind the empty-roster shortcut without exposing a module function on window.
 document.querySelector(".panel").addEventListener("click", (event) => {
-  if (event.target.closest("[data-open-student-settings]")) openSettings("students");
+  if (event.target.closest("[data-open-student-settings]")) openRoster();
   if (event.target.closest("[data-open-circle-settings]")) openSettings("circles");
   if (event.target.closest("[data-open-evaluation-settings]")) openSettings("evaluation");
 });
@@ -1035,6 +1041,28 @@ function render() {
   $("active-circle").value = state.circle_id;
   $("settings").hidden = !canManageCircle();
   $("logout").hidden = !authorization;
+  $("studentsTab").setAttribute("aria-pressed", rosterTab);
+  $("students-page").hidden = !rosterTab;
+  $("tracker-week").hidden = $("tracker-content").hidden = rosterTab;
+  if (rosterTab) {
+    const onboarding = state.needs_onboarding === true;
+    $("student-directory-onboarding").hidden = !onboarding;
+    $("student-import").hidden = onboarding || state.is_admin !== true;
+    for (const id of ["add-form", "student-batch", "download-student-data", "roster"]) {
+      $(id).hidden = onboarding;
+    }
+    $("title").textContent = "الطلاب";
+    $("hint").textContent = "";
+    $("days").hidden = true;
+    for (const tab of ["todayTab", "weekTab", "recitationTab"]) {
+      $(tab).setAttribute("aria-pressed", false);
+    }
+    renderRoster();
+    $("roster").querySelectorAll("[data-history]").forEach((button) => {
+      button.onclick = () => openHistory(button.dataset.history);
+    });
+    return;
+  }
   const eligible = active.filter(
     (student) => !scoringBlocked(selected, student.id),
   );
@@ -1120,7 +1148,6 @@ function render() {
     ? '<h2>أهلًا بك في سجلّ التحفيظ</h2><p>أنشئ حلقة وأضف طلابًا إليها للبدء.</p><button class="primary" data-open-circle-settings>إنشاء حلقة</button>'
     : !active.length ? empty : '<h2>نظام النقاط متوقف</h2>' + (canManageCircle() ? '<button data-open-evaluation-settings>إعداد نظام النقاط</button>' : '');
   if (onboarding || !active.length || (weekly && !evaluationEnabled())) {
-    renderRoster();
     $("repeated-homework").hidden = true;
     $("daily").hidden = $("weekly").hidden = $("recitation-entries").hidden = $("recitation-empty").hidden = true;
     return;
@@ -1144,7 +1171,6 @@ function render() {
       empty,
     });
   }
-  renderRoster();
   renderWeeklyTable(s, evaluationOffsets.filter(i => !isClosed(plus(s, i))), empty);
   document.querySelectorAll("[data-history]").forEach((button) => {
     button.onclick = () => openHistory(button.dataset.history);
@@ -1159,7 +1185,6 @@ function showSettingsTab(tab) {
     appearance: "appearance-settings",
     evaluation: "evaluation-form",
     criteria: "criteria-form",
-    students: "students-settings",
     circles: "circle-form",
     accounts: "account-form",
     weekdays: "weekdays-form",
@@ -1228,7 +1253,7 @@ $("circle-form").onsubmit = async (event) => {
     if (saved.batch_result?.circle_id) {
       try {
         await loadState(saved.batch_result.circle_id);
-        openSettings("students");
+        openRoster();
       } catch (failure) {
         $("message").textContent = failure.message;
         return;
@@ -1415,7 +1440,6 @@ $("evaluation-form").onsubmit = async (event) => {
 };
 $("settings").onclick = () => openSettings();
 $("criteria-tab").onclick = () => showSettingsTab("criteria");
-$("students-tab").onclick = () => showSettingsTab("students");
 $("circles-tab").onclick = () => showSettingsTab("circles");
 $("accounts-tab").onclick = () => showSettingsTab("accounts");
 $("criteria-day").onchange = loadCriteriaEditor;
@@ -1443,21 +1467,150 @@ $("criteria-form").onsubmit = async (event) => {
 };
 $("weekTab").onclick = () => {
   closeSettings();
+  rosterTab = false;
   recitation = false;
   weekly = true;
   render();
 };
 $("recitationTab").onclick = () => {
   closeSettings();
+  rosterTab = false;
   recitation = true;
   weekly = pendingOnly = false;
   render();
 };
 $("todayTab").onclick = () => {
   closeSettings();
+  rosterTab = false;
   recitation = false;
   weekly = false;
   render();
+};
+function openRoster() {
+  if (!ready || busy) return;
+  closeSettings();
+  $("student-directory-message").textContent = "";
+  rosterTab = true;
+  render();
+}
+$("studentsTab").onclick = openRoster;
+$("student-directory-create-circle").onclick = () => openSettings("circles");
+
+$("student-import-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (busy || !ready || state.is_admin !== true) return;
+  const input = $("student-import-file");
+  const file = input.files[0];
+  if (!file || file.size > 300000) {
+    error("اختر ملف XLSX لا يتجاوز 300 كيلوبايت.");
+    return;
+  }
+  const circle = state.circle_id;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let text = "";
+    for (let offset = 0; offset < bytes.length; offset += 8192) {
+      text += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+    }
+    if (!ready || circle !== state.circle_id) return;
+    const payload = { action: "import_student_profiles", workbook: btoa(text) };
+    const response = await act({ ...payload, preview: true });
+    if (!response) return;
+    const summary = response.batch_result;
+    if (summary.ambiguous_rows.length) {
+      error("راجع الأسماء في صفوف Excel التالية: " + summary.ambiguous_rows.join("، "));
+      return;
+    }
+    const confirmed = await confirmAction({
+      title: "استيراد بيانات الطلاب",
+      message: `الحلقة: ${state.circles[circle]}. تحديث ${summary.matched} طالب وإضافة ${summary.new_students} طالب. سيُستبدل محتوى حقول البيانات المستوردة.`,
+      accept: "حفظ البيانات",
+    });
+    if (!confirmed || circle !== state.circle_id) return;
+    const saved = await act(payload);
+    if (saved?.batch_result?.ambiguous_rows.length) {
+      error("تغيّرت مطابقة الأسماء. عاين الملف مرة ثانية.");
+    } else if (saved) {
+      input.value = "";
+      $("student-directory-message").textContent =
+        `تم استيراد بيانات ${saved.batch_result.saved_profiles} طالب.`;
+    }
+  } catch (failure) {
+    if (ready) error(failure.message || "تعذّر استيراد الملف.");
+  }
+};
+
+const profileDialog = $("student-profile-dialog");
+const profileForm = $("student-profile-form");
+let profileRequest = 0;
+let profileContext;
+profileDialog.addEventListener("close", () => {
+  profileRequest++;
+  profileContext = undefined;
+  profileForm.reset();
+});
+$("student-profile-close").onclick = () => profileDialog.close();
+
+async function openStudentProfile(id) {
+  if (busy || !ready) return;
+  const student = state.students.find((entry) => entry.id === id);
+  if (!student) return;
+  const circle = state.circle_id;
+  const request = ++profileRequest;
+  const message = $("student-profile-message");
+  const save = profileForm.querySelector("button[type=submit]");
+  profileContext = undefined;
+  profileForm.reset();
+  save.disabled = true;
+  message.textContent = "جارٍ تحميل البيانات…";
+  $("student-profile-title").textContent = student.name;
+  profileDialog.showModal();
+  try {
+    const response = await apiFetch("/api/state?student_profile=" + encodeURIComponent(id), {}, circle);
+    const data = await response.json();
+    if (request !== profileRequest || !profileDialog.open) return;
+    if (!response.ok) throw new Error(data.error || "تعذّر تحميل بيانات الطالب.");
+    for (const field of profileForm.querySelectorAll("input[name]")) {
+      field.value = data.profile[field.name] ?? "";
+    }
+    profileContext = { id, circle };
+    message.textContent = "";
+    save.disabled = false;
+  } catch (failure) {
+    if (request === profileRequest && profileDialog.open) {
+      message.textContent = failure.message || "تعذّر تحميل بيانات الطالب.";
+    }
+  }
+}
+profileForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (!profileContext || profileContext.circle !== state.circle_id || busy) return;
+  const save = profileForm.querySelector("button[type=submit]");
+  const profile = Object.fromEntries(new FormData(profileForm));
+  save.disabled = true;
+  try {
+    if (await act({ action: "save_student_profile", id: profileContext.id, profile })) {
+      profileDialog.close();
+      $("student-directory-message").textContent = "تم حفظ بيانات الطالب.";
+    } else if (profileDialog.open) {
+      $("student-profile-message").textContent =
+        $("student-directory-message").textContent || "تعذّر حفظ بيانات الطالب.";
+    }
+  } finally {
+    save.disabled = false;
+  }
+};
+$("download-student-data").onclick = async (event) => {
+  const button = event.currentTarget;
+  const circle = state.circle_id;
+  button.disabled = true;
+  try {
+    await saveExcelFile("?export=students", "بيانات_الطلاب.xlsx", circle);
+  } catch (failure) {
+    if (ready && circle === state.circle_id) error(failure.message);
+  } finally {
+    button.disabled = false;
+  }
 };
 $("now").onclick = () => {
   selected = initial();
@@ -1483,7 +1636,7 @@ $("batch-form").onsubmit = async (event) => {
   $("batch-result").textContent = "";
   $("message").textContent = "";
   if (!names.length || names.length > 100) {
-    $("message").textContent = "أدخل من 1 إلى 100 اسم.";
+    $("batch-result").textContent = "أدخل من 1 إلى 100 اسم.";
     return;
   }
   input.readOnly = true;

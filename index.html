@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=1"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=absence-homework-2" />
+    <link rel="stylesheet" href="/assets/styles.css?v=student-directory-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=1" />
-    <script type="module" src="/assets/app.js?v=absence-homework-3"></script>
+    <script type="module" src="/assets/app.js?v=student-directory-1"></script>
   </head>
   <body>
     <section id="login" hidden>
@@ -96,6 +96,14 @@
                 />
               </svg>
               التسميع (الحفظ)
+            </button>
+            <button id="studentsTab" aria-pressed="false">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-3-12a4 4 0 0 1 0 8"/>
+                <circle cx="9" cy="7" r="4"/>
+              </svg>
+              الطلاب
             </button>
           </nav>
           <div class="header-actions">
@@ -241,7 +249,7 @@
               <select id="active-circle"></select>
             </label>
           </div>
-          <div class="week row">
+          <div id="tracker-week" class="week row">
             <button id="prev-week" aria-label="الأسبوع السابق">
               <svg
                 width="20"
@@ -294,7 +302,7 @@
         </section>
         <div id="days" class="days"></div>
         <div id="error" role="alert"></div>
-        <section class="panel">
+        <section id="tracker-content" class="panel">
           <div id="welcome-guide" class="empty" aria-live="polite" hidden></div>
           <div class="row between tools">
             <div>
@@ -350,6 +358,51 @@
           <div id="daily"></div>
           <div id="weekly" hidden></div>
         </section>
+        <section id="students-page" class="panel student-directory" aria-label="الطلاب" hidden>
+          <div class="row between student-directory-actions">
+            <h2>بيانات الطلاب</h2>
+            <button id="download-student-data" class="primary" type="button">تنزيل بيانات الطلاب Excel</button>
+          </div>
+          <p id="student-directory-message" class="muted" role="status"></p>
+          <div id="student-directory-onboarding" hidden>
+            <p>أنشئ حلقة أولًا حتى تقدر تضيف طلاب.</p>
+            <button id="student-directory-create-circle" type="button">إنشاء حلقة</button>
+          </div>
+          <form id="add-form">
+            <input
+              id="student-name"
+              placeholder="اسم الطالب"
+              aria-label="اسم الطالب"
+              required
+              maxlength="100"
+            /><button class="primary">إضافة الطالب</button>
+          </form>
+          <details class="batch-add" id="student-batch">
+            <summary>إضافة طلاب دفعة واحدة</summary>
+            <form id="batch-form">
+              <label for="batch-names"
+                >الصق الأسماء، كل اسم في سطر (حتى 100 اسم).</label
+              >
+              <textarea
+                id="batch-names"
+                rows="5"
+                maxlength="22000"
+                required
+              ></textarea>
+              <button class="primary" type="submit">إضافة الأسماء</button>
+              <p id="batch-result" class="muted" role="status"></p>
+            </form>
+          </details>
+          <details class="batch-add" id="student-import" hidden>
+            <summary>استيراد بيانات من Excel</summary>
+            <form id="student-import-form">
+              <label for="student-import-file">اختر ملف بيانات الطلاب بصيغة XLSX</label>
+              <input id="student-import-file" type="file" accept=".xlsx" required>
+              <button type="submit">معاينة الاستيراد</button>
+            </form>
+          </details>
+          <div id="roster"></div>
+        </section>
         <footer class="row between">
           <span class="row"
             ><svg
@@ -369,6 +422,22 @@
           ><span id="hint"></span>
         </footer>
       </main>
+      <dialog id="student-profile-dialog" aria-labelledby="student-profile-title">
+        <div class="row between">
+          <h2 id="student-profile-title"></h2>
+          <button id="student-profile-close" type="button" class="plain" aria-label="إغلاق">×</button>
+        </div>
+        <form id="student-profile-form" class="admin-form">
+          <label>اسم الطالب الرباعي <input name="full_name" maxlength="100"></label>
+          <label>رقم الهوية <input name="identity_number" inputmode="numeric" dir="ltr" maxlength="32"></label>
+          <label>تاريخ الميلاد <input name="birth_date" placeholder="يوم/شهر/سنة" dir="ltr" maxlength="32"></label>
+          <label>رقم الجوال <input name="phone" type="tel" dir="ltr" maxlength="80"></label>
+          <label>رقم آخر <input name="alternate_phone" type="tel" dir="ltr" maxlength="80"></label>
+          <label>حالة الطالب <input name="status" maxlength="100"></label>
+          <p id="student-profile-message" class="muted" role="status"></p>
+          <button class="primary" type="submit">حفظ البيانات</button>
+        </form>
+      </dialog>
       <aside id="undo-banner" class="undo-banner" hidden>
         <span role="status">تم حفظ آخر تعديل</span>
         <button id="undo-last">تراجع</button>
@@ -476,7 +545,6 @@
           <button id="recitation-settings-tab" aria-pressed="false">
             أيام التسميع
           </button>
-          <button id="students-tab" aria-pressed="false">الطلاب</button>
           <button id="circles-tab" aria-pressed="false">الحلقات</button>
           <button id="accounts-tab" aria-pressed="false">المستخدمون</button>
         </div>
@@ -540,34 +608,6 @@
           </fieldset>
           <button class="primary">حفظ أيام التسميع</button>
         </form>
-        <section id="students-settings" hidden>
-          <form id="add-form">
-            <input
-              id="student-name"
-              placeholder="اسم الطالب"
-              aria-label="اسم الطالب"
-              required
-              maxlength="100"
-            /><button class="primary">إضافة الطالب</button>
-          </form>
-          <details class="batch-add" id="student-batch">
-            <summary>إضافة طلاب دفعة واحدة</summary>
-            <form id="batch-form">
-              <label for="batch-names"
-                >الصق الأسماء، كل اسم في سطر (حتى 100 اسم).</label
-              >
-              <textarea
-                id="batch-names"
-                rows="5"
-                maxlength="22000"
-                required
-              ></textarea>
-              <button class="primary" type="submit">إضافة الأسماء</button>
-              <p id="batch-result" class="muted" role="status"></p>
-            </form>
-          </details>
-          <div id="roster"></div>
-        </section>
         <form id="circle-form" class="admin-form" hidden>
           <label for="circle-edit">اختيار حلقة</label>
           <select id="circle-edit"></select>
