@@ -421,10 +421,14 @@
       </dialog>
       <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
         <form method="dialog">
-          <h2 id="confirmation-title"></h2>
+          <div class="row between confirmation-header">
+            <h2 id="confirmation-title"></h2>
+            <button class="plain confirmation-close" value="cancel" type="submit" aria-label="إلغاء" autofocus>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
           <p id="confirmation-message"></p>
           <div class="row confirmation-actions">
-            <button value="cancel" type="submit" autofocus>إلغاء</button>
             <button id="confirmation-accept" class="primary" value="accept" type="submit">تأكيد</button>
           </div>
         </form>
