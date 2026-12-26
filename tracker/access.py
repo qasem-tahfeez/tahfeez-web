@@ -25,6 +25,7 @@ CIRCLE_SETTINGS_ACTIONS = {
     "save_weekdays", "save_recitation_days", "set_criteria", "set_evaluation_enabled",
 }
 MANAGEMENT_ACTIONS = {"save_circle", "save_user"}
+RECITATION_TOOLS = frozenset({"quick_complete", "ayah_picker", "progress", "templates", "carry", "notes"})
 
 
 class AccessError(Exception):
@@ -104,6 +105,7 @@ def public_state(state, actor, requested):
         response["recitation_due"] = links
     response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
     response["can_manage_circle"] = True
+    response["recitation_tools"] = circle.get("recitation_tools", {})
     response["quran_surahs"] = SURAHS
     response["quran_pages"] = PAGE_STARTS
     response["recitation_ranges"] = recitation_ranges(circle)
@@ -132,6 +134,14 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
             "saved_profiles": 0, "created_students": 0,
         }
         return {**summary, **saved}
+    if action == "save_recitation_tools":
+        options = payload.get("options")
+        if not isinstance(options, dict) or options.keys() != RECITATION_TOOLS or any(
+            type(enabled) is not bool for enabled in options.values()
+        ):
+            raise ValueError("اختر حالة كل أداة من أدوات التسميع.")
+        selected["recitation_tools"] = dict(options)
+        return None
     if action == "set_evaluation_enabled":
         enabled = payload.get("enabled")
         if type(enabled) is not bool:

@@ -18,13 +18,14 @@ export function createRecitationView({
 }) {
   const recitationDrafts = new Map();
   const recitationRemainders = new Map();
+  const openOptions = new Set();
 
   const HOMEWORK_STATUS = { done: "تم التسميع", missed: "لم يسمع", weak: "حفظ ضعيف", partial: "جزئي" };
   function homeworkStatus(date, id) {
     const { state } = context();
     return state.homework_progress?.[date]?.[id] || "";
   }
-  function homeworkMarkup(date, student, homework, editable) {
+  function homeworkMarkup(date, student, homework, { hidePending = false } = {}) {
     const attendance = context().state.attendance?.[date]?.[student.id];
     if (attendance === "absent" || attendance === "excused") {
       const label = attendance === "excused" ? "غائب بعذر" : "غائب";
@@ -33,18 +34,18 @@ export function createRecitationView({
     }
     if (!homework) return "";
     const status = homeworkStatus(date, student.id);
-    const control = editable
-      ? `<select class="attendance-select homework-control" data-homework-progress="${student.id}" aria-label="إنجاز التسميع: ${esc(student.name)}">
-      <option value="">اختر حالة الإنجاز</option>
-      ${Object.entries(HOMEWORK_STATUS)
-        .map(
-          ([value, label]) =>
-            `<option value="${value}" ${value === status ? "selected" : ""}>${label}</option>`,
-        )
-        .join("")}
-    </select>`
-      : `<small>${HOMEWORK_STATUS[status] || "الإنجاز غير مسجّل"}</small>`;
-    return `<div class="homework-summary"><small>مطلوب التسميع: ${esc(homework)}</small>${control}</div>`;
+    const label = HOMEWORK_STATUS[status] || (hidePending ? "" : "الإنجاز غير مسجّل");
+    return `<div class="homework-summary"><small>مطلوب التسميع: ${esc(homework)}</small>${label ? `<small>${label}</small>` : ""}</div>`;
+  }
+  function progressControl(date, student) {
+    const status = homeworkStatus(date, student.id);
+    return `<label>حالة إنجاز المطلوب
+      <select class="attendance-select homework-control" data-homework-progress="${student.id}">
+        <option value="">غير مسجّل</option>
+        ${Object.entries(HOMEWORK_STATUS).map(([value, label]) =>
+          `<option value="${value}" ${value === status ? "selected" : ""}>${label}</option>`).join("")}
+      </select>
+    </label>`;
   }
   function recitationValues(date, id, next) {
     const { state } = context();
@@ -60,17 +61,34 @@ export function createRecitationView({
     review: "مراجعة: ",
   };
 
-  function recitationShortcuts(id, remainder, canPick) {
-    return `<div class="recitation-shortcuts row" role="group" aria-label="قوالب المطلوب">
-    <button type="button" data-recitation-template="new">حفظ جديد</button>
-    <button type="button" data-recitation-template="review">مراجعة</button>
-    ${canPick ? '<button type="button" data-ayah-field="required">تحديد السورة والآيات</button>' : ""}
-  </div>
-  <label for="remainder-${id}">باقي الحفظ</label>
-  <div class="recitation-remainder">
-    <input id="remainder-${id}" name="remainder" maxlength="300" value="${esc(remainder)}" placeholder="مثال: سورة الماعون" />
-    <button type="button" data-carry-remainder>رحّل للجلسة القادمة</button>
-  </div>`;
+  function optionsMarkup({ date, student, key, due, canPick, canProgress, enabled }) {
+    const { id } = student;
+    const actions = [];
+    if (canPick) {
+      actions.push('<button type="button" data-ayah-field="recited">تحديد آيات التسميع</button>');
+      if (due) actions.push('<button type="button" data-ayah-field="required">تحديد آيات المطلوب</button>');
+    }
+    if (due && enabled("templates")) {
+      actions.push('<button type="button" data-recitation-template="new">قالب حفظ جديد</button>',
+                   '<button type="button" data-recitation-template="review">قالب مراجعة</button>');
+    }
+    if (enabled("notes")) actions.push(`<button type="button" data-recitation-note="${id}">ملاحظة</button>`);
+    const carry = due && enabled("carry");
+    if (!actions.length && !carry && !canProgress) return "";
+    return `<details class="recitation-options" data-recitation-options ${openOptions.has(key) ? "open" : ""}>
+      <summary>خيارات التسميع</summary>
+      <div class="recitation-options-content">
+        ${canProgress ? progressControl(date, student) : ""}
+        ${actions.length ? `<div class="recitation-shortcuts row">${actions.join("")}</div>` : ""}
+        ${carry ? `
+          ${homeworkStatus(date, id) === "partial" ? '<button type="button" data-calculate-remainder>احسب باقي المطلوب</button>' : ""}
+          <label for="remainder-${id}">باقي الحفظ</label>
+          <div class="recitation-remainder">
+            <input id="remainder-${id}" name="remainder" maxlength="300" value="${esc(recitationRemainders.get(key) || "")}" />
+            <button type="button" data-carry-remainder>أضف للمطلوب القادم</button>
+          </div>` : ""}
+      </div>
+    </details>`;
   }
 
   function updateRecitationSaveAll() {
@@ -179,6 +197,7 @@ export function createRecitationView({
     const next = nextRecitationDate(selected);
     const due = next && iso(next);
     const entries = $("recitation-entries");
+    const enabled = (tool) => state.recitation_tools?.[tool] !== false;
     renderRepeatedHomework(students, selected);
     entries.innerHTML =
       students
@@ -192,35 +211,37 @@ export function createRecitationView({
           const note = state.notes?.[date]?.[id];
           const completed = state.homework?.[date]?.[id];
           const attendance = state.attendance?.[date]?.[id];
-          const canComplete = active && Boolean(completed) && !["absent", "excused"].includes(attendance);
-          const canPick = active && Boolean(state.quran_surahs?.length && state.quran_pages?.length);
+          const canMark = active && Boolean(completed) && !["absent", "excused"].includes(attendance);
+          const canComplete = canMark && enabled("quick_complete");
+          const canPick = enabled("ayah_picker") && Boolean(state.quran_surahs?.length && state.quran_pages?.length);
           return `<article id="recitation-card-${id}" class="recitation-card" tabindex="-1">
       <h3><button class="plain student-link" data-history="${id}">${esc(student.name)}</button></h3>
-      ${homeworkMarkup(date, student, completed, active)}
+      ${homeworkMarkup(date, student, completed, { hidePending: true })}
       <form class="recitation-form" data-recitation-id="${id}">
         <label for="recited-${id}">ما تم تسميعه</label>
         <input id="recited-${id}" name="recited" maxlength="300" value="${esc(values.recited)}" ${active ? "" : "readonly"} />
-        ${canPick || canComplete ? `<div class="row recitation-entry-tools">
-        ${canComplete ? '<button type="button" data-complete-assignment>سمّع كامل المطلوب</button>' : ""}
-        ${canPick ? '<button type="button" data-ayah-field="recited">تحديد السورة والآيات</button>' : ""}
-        ${canComplete ? `<small data-complete-label ${draft?.complete_assignment ? "" : "hidden"}>سيُسجّل تم التسميع عند الحفظ.</small>` : ""}
-      </div>` : ""}
-      <label for="required-${id}">المطلوب تسميعه المرة القادمة</label>
-        ${values.due ? `<small>${format(parse(values.due))}</small>` : "<small>حدّد يوم تسميع قادم لإضافة المطلوب.</small>"}
+        ${canComplete ? '<button class="plain complete-assignment" type="button" data-complete-assignment>سمّع كامل المطلوب</button>' : ""}
+        ${canComplete || draft?.complete_assignment ? `<small data-complete-label ${draft?.complete_assignment ? "" : "hidden"}>سيُسجّل تم التسميع عند الحفظ.</small>` : ""}
+        <label for="required-${id}">المطلوب المرة القادمة ${values.due ? `<small>${format(parse(values.due))}</small>` : ""}</label>
         <input id="required-${id}" name="required" maxlength="300" value="${esc(values.required)}" ${active && values.due ? "" : "readonly"} />
-        ${active && values.due && homeworkStatus(date, id) === "partial" ? '<button type="button" data-calculate-remainder>احسب باقي المطلوب</button>' : ""}
-        ${active && values.due ? recitationShortcuts(id, recitationRemainders.get(key) || "", canPick) : ""}
+        ${active && !values.due ? "<small>حدّد يوم تسميع قادم لإضافة المطلوب.</small>" : ""}
+        ${active ? optionsMarkup({ date, student, key, due: values.due, canPick, canProgress: canMark && enabled("progress"), enabled }) : ""}
         ${active ? '<button class="primary">حفظ</button>' : ""}
         <small class="card-save" id="save-${id}" role="status">${feedbackMarkup(key, id) || (draft ? "تعديلات غير محفوظة" : "")}</small>
       </form>
       ${note ? `<small class="note-summary">${esc(note)}</small>` : ""}
-      ${active ? `<button class="plain" data-recitation-note="${id}">${note ? "تعديل الملاحظة" : "+ ملاحظة"}</button>` : ""}
     </article>`;
         })
         .join("") || empty;
     for (const form of entries.querySelectorAll(".recitation-form")) {
       const id = form.dataset.recitationId;
       const key = saveKey(date, id);
+      const options = form.querySelector("[data-recitation-options]");
+      if (options) options.ontoggle = () => {
+        if (!options.isConnected) return;
+        if (options.open) openOptions.add(key);
+        else openOptions.delete(key);
+      };
       let completeAssignment = recitationDrafts.get(key)?.complete_assignment === true;
       const assigned = state.homework?.[date]?.[id] || "";
       const readValues = () => ({
@@ -242,6 +263,7 @@ export function createRecitationView({
         if (input.name === "recited" && input.value.trim() !== assigned) completeAssignment = false;
         const completionLabel = form.querySelector("[data-complete-label]");
         if (completionLabel) completionLabel.hidden = !completeAssignment;
+        if (input.name !== "recited" && input.name !== "required") return;
         const values = readValues();
         const saved = recitationValues(date, id, due);
         const changed =
@@ -415,7 +437,7 @@ export function createRecitationView({
           return `<div class="history-day"><strong>${format(parse(date))}</strong>
       ${values.recited ? `<p>ما تم تسميعه: ${esc(values.recited)}</p>` : ""}
       ${values.required ? `<p>المطلوب للمرة القادمة: ${esc(values.required)}</p>` : ""}
-      ${homeworkMarkup(date, student, dueWork, false)}
+      ${homeworkMarkup(date, student, dueWork)}
       ${note ? `<p>ملاحظة: ${esc(note)}</p>` : ""}
     </div>`;
         })
@@ -432,6 +454,7 @@ export function createRecitationView({
     clear() {
       recitationDrafts.clear();
       recitationRemainders.clear();
+      openOptions.clear();
     },
   };
 }

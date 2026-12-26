@@ -1,4 +1,4 @@
-import { createRecitationView } from "./recitation.js?v=medina-pages-1";
+import { createRecitationView } from "./recitation.js?v=recitation-tools-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=2";
 
 const DAYS = [
@@ -343,7 +343,7 @@ function openHistory(id) {
             return `<div class="history-day"><strong>${DAYS[dayIndex(day)]} ${format(day)}</strong>
         <p>${status}${evaluationEnabled() && criteriaFor(day).length ? " · " + (score === undefined ? "لم يُقيّم" : score + " / " + criteriaFor(day).length) : ""}</p>
         ${actual ? `<p>ما تم تسميعه: ${esc(actual)}</p>` : ""}
-        ${recitationView.homeworkMarkup(date, student, homework, false)}
+        ${recitationView.homeworkMarkup(date, student, homework)}
         ${note ? `<p>ملاحظة التسميع: ${esc(note)}</p>` : ""}
         ${edit ? `<small>${esc(edit)}</small>` : ""}</div>`;
           })
@@ -1222,6 +1222,7 @@ function showSettingsTab(tab) {
     accounts: "account-form",
     weekdays: "weekdays-form",
     "recitation-settings": "recitation-settings-form",
+    "recitation-tools": "recitation-tools-form",
   };
   for (const [name, panel] of Object.entries(panels)) {
     $(panel).hidden = name !== tab;
@@ -1397,6 +1398,7 @@ function openSettings(tab) {
   loadCriteriaDates();
   loadWeekdayEditor();
   loadRecitationEditor();
+  loadRecitationTools();
   const admin = state.is_admin === true;
   $("circles-tab").hidden = $("accounts-tab").hidden = !admin;
   if (admin) {
@@ -1438,6 +1440,23 @@ $("recitation-settings-form").onsubmit = async (event) => {
     loadRecitationEditor();
     loadCriteriaDates();
     $("message").textContent = "تم حفظ أيام التسميع.";
+  }
+};
+function loadRecitationTools() {
+  for (const input of $("recitation-tools-form").querySelectorAll("input[type=checkbox]")) {
+    input.checked = state.recitation_tools?.[input.name] !== false;
+  }
+}
+$("recitation-tools-tab").onclick = () => showSettingsTab("recitation-tools");
+$("recitation-tools-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const options = Object.fromEntries(Array.from(
+    event.currentTarget.querySelectorAll("input[type=checkbox]"),
+    (input) => [input.name, input.checked],
+  ));
+  if (await act({ action: "save_recitation_tools", options })) {
+    loadRecitationTools();
+    $("message").textContent = "تم حفظ أدوات التسميع.";
   }
 };
 $("weekdays-tab").onclick = () => showSettingsTab("weekdays");

@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=1"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=medina-pages-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=recitation-tools-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=1" />
-    <script type="module" src="/assets/app.js?v=medina-pages-1"></script>
+    <script type="module" src="/assets/app.js?v=recitation-tools-1"></script>
   </head>
   <body>
     <section id="login" hidden>
@@ -574,6 +574,7 @@
           <button id="recitation-settings-tab" aria-pressed="false">
             أيام التسميع
           </button>
+          <button id="recitation-tools-tab" aria-pressed="false">أدوات التسميع</button>
           <button id="circles-tab" aria-pressed="false">الحلقات</button>
           <button id="accounts-tab" aria-pressed="false">المستخدمون</button>
         </div>
@@ -636,6 +637,18 @@
             <div id="recitation-choices"></div>
           </fieldset>
           <button class="primary">حفظ أيام التسميع</button>
+        </form>
+        <form id="recitation-tools-form" class="admin-form" hidden>
+          <fieldset class="account-circles">
+            <legend>اختيار أدوات التسميع لهذه الحلقة</legend>
+            <label class="row repeat"><input type="checkbox" name="quick_complete"> سمّع كامل المطلوب</label>
+            <label class="row repeat"><input type="checkbox" name="ayah_picker"> تحديد السور والآيات والصفحات</label>
+            <label class="row repeat"><input type="checkbox" name="progress"> حالة إنجاز المطلوب</label>
+            <label class="row repeat"><input type="checkbox" name="templates"> قوالب الحفظ والمراجعة</label>
+            <label class="row repeat"><input type="checkbox" name="carry"> حساب باقي المطلوب وترحيله يدويًا</label>
+            <label class="row repeat"><input type="checkbox" name="notes"> كتابة ملاحظات التسميع</label>
+          </fieldset>
+          <button class="primary" type="submit">حفظ الأدوات</button>
         </form>
         <form id="circle-form" class="admin-form" hidden>
           <label for="circle-edit">اختيار حلقة</label>

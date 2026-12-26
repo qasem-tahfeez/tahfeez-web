@@ -1672,3 +1672,40 @@ header nav button[aria-pressed="true"] {
 #ayah-page-fractions label { display: grid; gap: 4px; }
 #ayah-page-fractions select { width: 100%; }
 #ayah-page-summary { margin: 0; }
+
+.recitation-card .homework-summary {
+  margin-block: 5px;
+}
+.recitation-form label small {
+  margin-inline-start: 5px;
+  color: var(--muted);
+}
+.recitation-form input {
+  margin-block-end: 0;
+}
+.recitation-form .complete-assignment {
+  justify-self: start;
+  min-height: 36px;
+  padding: 4px 0;
+  color: var(--green);
+}
+.recitation-options {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.recitation-options > summary {
+  cursor: pointer;
+  padding: 8px 10px;
+}
+.recitation-options-content {
+  display: grid;
+  gap: 6px;
+  padding: 0 9px 9px;
+}
+.recitation-options-content .homework-control {
+  display: block;
+  margin-block-start: 4px;
+}
+#recitation-tools-form .repeat {
+  min-height: 38px;
+}
