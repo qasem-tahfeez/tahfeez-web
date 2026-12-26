@@ -1,5 +1,8 @@
 """Editable parent messages built from one circle's confirmed monthly records."""
 
+import re
+
+from .quran_metadata import SURAHS
 from .schedule import without_closed_days
 from .recitation_ranges import confirmed_recitations, monthly_page_progress
 from .student_profiles import active_students
@@ -70,6 +73,37 @@ def highest_achievements(students, progress):
     return lines
 
 
+def surah_key(name):
+    name = re.sub(r"[\u064b-\u065f\u0670ـ]", "", name)
+    return " ".join(name.translate(str.maketrans("أإآٱى", "ااااي")).split())
+
+
+SURAH_KEYS = {surah_key(name) for _, name, _ in SURAHS}
+SURAH_LIST_SEPARATOR = re.compile(r"[-–—،,؛;]+|\s+(?:إلى|الى|حتى)\s+")
+
+
+def legacy_surah_names(text):
+    """Recognize lists of surah names without guessing at narrative notes."""
+    names = []
+    for part in SURAH_LIST_SEPARATOR.split(text):
+        name = re.sub(r"^(?:من\s+)?(?:سورة\s+)?", "", part.strip()).strip()
+        if surah_key(name) not in SURAH_KEYS:
+            return ()
+        names.append(name)
+    return names
+
+
+def legacy_recitation_description(heard):
+    if not heard:
+        return "لم يُسجّل تسميع"
+    lists = [legacy_surah_names(text) for _, text in heard]
+    if all(lists):
+        first, last = lists[0][0], lists[-1][-1]
+        return first if surah_key(first) == surah_key(last) else f"من {first} إلى {last}"
+    first, last = heard[0][1], heard[-1][1]
+    return first if len(heard) == 1 else f"من {first} إلى {last}"
+
+
 def monthly_messages(state, month):
     state = without_closed_days(state)
     period = "\\".join(reversed(month.split("-")))
@@ -104,12 +138,7 @@ def monthly_messages(state, month):
         kinds = progress.get(sid, {})
         parts = [achievement_description(kinds[kind], label)
                  for kind, label in (("new", "حفظ"), ("review", "مراجعة")) if kind in kinds]
-        if parts:
-            summary = "، بالإضافة إلى ".join(parts)
-        elif heard:
-            summary = heard[0][1] if len(heard) == 1 else f"من {heard[0][1]} إلى {heard[-1][1]}"
-        else:
-            summary = "لم يُسجّل تسميع"
+        summary = "، بالإضافة إلى ".join(parts) if parts else legacy_recitation_description(heard)
         recitation.append(f"- *{name}:* {summary}")
     if regular:
         attendance.extend(["\n*أبرز الطلاب في المواظبة:* 💙", "الطلاب الذين حضروا ولم يُسجّل عليهم غياب:", "*" + "، ".join(regular) + "*"])
