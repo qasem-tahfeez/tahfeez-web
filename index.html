@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=1"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=recitation-tools-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=day-summary-text-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=1" />
-    <script type="module" src="/assets/app.js?v=recitation-tools-1"></script>
+    <script type="module" src="/assets/app.js?v=day-summary-text-1"></script>
   </head>
   <body>
     <section id="login" hidden>
@@ -545,6 +545,13 @@
           حفظ الحضور والغياب
         </button>
         <button id="batch-clear" class="danger" hidden>إزالة تسجيل اليوم</button>
+        <button id="day-summary-export" type="button" hidden>استخراج نص الحضور</button>
+        <div id="day-summary-editor" hidden>
+          <label for="day-summary-text">عدّل النص قبل النسخ</label>
+          <textarea id="day-summary-text" rows="7"></textarea>
+          <button id="day-summary-copy" type="button" class="primary">نسخ النص</button>
+          <small id="day-summary-copy-status" role="status"></small>
+        </div>
         <p id="day-tools-error" class="danger" role="alert"></p>
       </dialog>
       <section id="modal" class="wrap settings-page panel" aria-labelledby="modalTitle" hidden>

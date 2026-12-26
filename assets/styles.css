@@ -1709,3 +1709,20 @@ header nav button[aria-pressed="true"] {
 #recitation-tools-form .repeat {
   min-height: 38px;
 }
+
+#day-summary-export {
+  margin-block-start: 10px;
+}
+#day-summary-editor {
+  display: grid;
+  gap: 6px;
+  margin-block-start: 8px;
+}
+#day-summary-text {
+  width: 100%;
+  padding: 8px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}

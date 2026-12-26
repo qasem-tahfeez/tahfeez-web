@@ -629,6 +629,18 @@ $("student-matches").onclick = (event) =>
   jumpToMatch(
     event.target.closest("[data-student-match]")?.dataset.studentMatch,
   );
+function dayAttendanceText(day, present, absentees) {
+  const [, month, date] = iso(day).split("-");
+  return [
+    `اليوم: ${DAYS[dayIndex(day)]} ${date}-${month}`,
+    `الحضور: ${present}`,
+    `الغياب: ${absentees.length}`,
+    "",
+    absentees.length ? "أسماء الطلاب الغائبين:" : "لا يوجد طلاب غائبون.",
+    ...absentees.map((name) => `- ${name}`),
+  ].join("\n");
+}
+
 function openDayTools(batch) {
   const students = state.students.filter((student) => !student.archived);
   const date = iso(selected);
@@ -647,8 +659,12 @@ function openDayTools(batch) {
   const body = $("day-tools-body");
   const save = $("batch-present-save");
   const clear = $("batch-clear");
+  const exportButton = $("day-summary-export");
+  const exportEditor = $("day-summary-editor");
+  exportEditor.hidden = true;
   const closed = isClosed(selected);
   const toggle = $("batch-day-closed");
+  exportButton.hidden = batch || closed;
   toggle.hidden = !batch;
   clear.hidden = !batch || closed;
   save.hidden = !batch || closed || !students.length;
@@ -719,6 +735,18 @@ function openDayTools(batch) {
     body.innerHTML = `<div class="day-counts">${counts}</div>
       <div class="day-tool-list">${reviewGroup("حضور غير مسجّل", missingAttendance)}
       ${reviewGroup("حاضر وباقي تقييمه", missingScores)}</div>`;
+    if (!closed) {
+      const field = $("day-summary-text");
+      const copyStatus = $("day-summary-copy-status");
+      const present = students.filter(({ id }) => attendanceFor(selected, id) === "present");
+      const absentees = students.filter(({ id }) => attendanceFor(selected, id) === "absent");
+      field.value = dayAttendanceText(selected, present.length, absentees.map(({ name }) => name));
+      copyStatus.textContent = "";
+      exportButton.onclick = () => {
+        exportEditor.hidden = false;
+        field.focus();
+      };
+    }
     const repeated = recordedAbsences(students);
     if (repeated.length) {
       body.insertAdjacentHTML(
@@ -753,6 +781,18 @@ function reviewGroup(title, students) {
 $("day-tools-close").onclick = () => $("day-tools").close();
 $("attendance-batch").onclick = () => openDayTools(true);
 $("day-review").onclick = () => openDayTools(false);
+$("day-summary-copy").onclick = async () => {
+  const field = $("day-summary-text");
+  const status = $("day-summary-copy-status");
+  try {
+    await navigator.clipboard.writeText(field.value);
+    status.textContent = "تم نسخ النص.";
+  } catch {
+    field.focus();
+    field.select();
+    status.textContent = "يمكنك نسخ النص المحدد.";
+  }
+};
 
 // Keep edits serialized and render only after the server confirms the save.
 async function act(payload) {
