@@ -1,5 +1,5 @@
-import { createRecitationView } from "./recitation.js?v=ayah-ranges-1";
-import { monthlyAyahCounts } from "./ayahs.js?v=1";
+import { createRecitationView } from "./recitation.js?v=medina-pages-1";
+import { monthlyAyahCounts } from "./ayahs.js?v=2";
 
 const DAYS = [
   "السبت",
@@ -462,8 +462,20 @@ function monthlyRows(month) {
 }
 const messageDrafts = new Map();
 let messageVersion = 0;
+let monthlyRequest;
+function fetchMonthlyReport(month) {
+  if (!monthlyRequest) {
+    monthlyRequest = apiFetch("/api/state?month=" + month).then(async (response) => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذّر تجهيز التقرير.");
+      return data;
+    });
+  }
+  return monthlyRequest;
+}
 function renderMonthlyReport() {
   messageVersion++;
+  monthlyRequest = undefined;
   messageDrafts.clear();
   $("monthly-editor").hidden = true;
   const month = $("report-month").value;
@@ -472,17 +484,29 @@ function renderMonthlyReport() {
   const ayahs = monthlyAyahCounts(state.recitation_ranges, month);
   $("monthly-body").innerHTML = rows.length
     ? `<div class="monthly-table" tabindex="0" aria-label="جدول التقرير الشهري"><table>
-      <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>نسبة النقاط</th><th>نسبة الحضور</th><th>آيات حفظ جديد</th><th>آيات مراجعة</th></tr></thead>
+      <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>نسبة النقاط</th><th>نسبة الحضور</th><th>آيات حفظ جديد</th><th>آيات مراجعة</th><th>صفحات حفظ</th><th>صفحات مراجعة</th></tr></thead>
       <tbody>${rows
         .map(
           ({ student, points, maximum, counts }) =>
             `<tr><th scope="row"><button class="plain student-link" data-month-student="${student.id}">${esc(student.name)}</button></th>
         <td>${counts.present}</td><td>${counts.absent}</td><td>${counts.excused}</td>
         <td dir="ltr">${maximum ? points + " / " + maximum : "—"}</td><td>${maximum ? Math.round((100 * points) / maximum) + "%" : "—"}</td><td>${counts.present + counts.absent + counts.excused ? Math.round(100 * counts.present / (counts.present + counts.absent + counts.excused)) + "%" : "—"}</td>
-        <td>${ayahs.get(student.id)?.new.size ?? "—"}</td><td>${ayahs.get(student.id)?.review.size ?? "—"}</td></tr>`,
+        <td>${ayahs.get(student.id)?.new.size ?? "—"}</td><td>${ayahs.get(student.id)?.review.size ?? "—"}</td>
+        <td data-page-student="${student.id}" data-page-kind="new">—</td>
+        <td data-page-student="${student.id}" data-page-kind="review">—</td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : '<p class="muted">لا يوجد طلاب لعرضهم لهذا الشهر.</p>';
+  if (!rows.length) return;
+  const request = fetchMonthlyReport(month);
+  request.then((data) => {
+    if (monthlyRequest !== request) return;
+    for (const cell of $("monthly-body").querySelectorAll("[data-page-student]")) {
+      cell.textContent = data.pages?.[cell.dataset.pageStudent]?.[cell.dataset.pageKind] ?? "—";
+    }
+  }).catch(() => {
+    if (monthlyRequest === request) monthlyRequest = undefined;
+  });
 }
 $("monthly-open").onclick = () => {
   $("report-month").value = iso(selected).slice(0, 7);
@@ -499,10 +523,9 @@ for (const button of document.querySelectorAll("[data-message]")) {
     if (!$("monthly-editor").hidden) messageDrafts.set(field.dataset.kind, field.value);
     try {
       if (!messageDrafts.has(kind)) {
-        const response = await apiFetch("/api/state?month=" + $("report-month").value);
-        const data = await response.json();
+        const data = await fetchMonthlyReport($("report-month").value);
         if (version !== messageVersion) return;
-        if (!response.ok || typeof data[kind] !== "string") throw new Error(data.error || "تعذّر تجهيز التقرير.");
+        if (typeof data[kind] !== "string") throw new Error(data.error || "تعذّر تجهيز التقرير.");
         for (const key of ["attendance", "recitation"]) {
           if (!messageDrafts.has(key)) messageDrafts.set(key, data[key]);
         }

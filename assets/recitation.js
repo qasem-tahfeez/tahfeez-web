@@ -1,4 +1,4 @@
-import { chooseAyahRange } from "./ayahs.js?v=1";
+import { chooseAyahRange } from "./ayahs.js?v=2";
 
 // Recitation cards, drafts, and text sharing. The app owns the session and API.
 export function createRecitationView({
@@ -127,6 +127,7 @@ export function createRecitationView({
 
   function homeworkComparisonKey(text) {
     return text
+      .replace(/\s*\[ص [^\]]+\]$/, "")
       .normalize("NFKC")
       .replace(/[\u064B-\u065F\u0670ـ]/g, "")
       .replace(/\s+/g, " ")
@@ -192,7 +193,7 @@ export function createRecitationView({
           const completed = state.homework?.[date]?.[id];
           const attendance = state.attendance?.[date]?.[id];
           const canComplete = active && Boolean(completed) && !["absent", "excused"].includes(attendance);
-          const canPick = active && Boolean(state.quran_surahs?.length);
+          const canPick = active && Boolean(state.quran_surahs?.length && state.quran_pages?.length);
           return `<article id="recitation-card-${id}" class="recitation-card" tabindex="-1">
       <h3><button class="plain student-link" data-history="${id}">${esc(student.name)}</button></h3>
       ${homeworkMarkup(date, student, completed, active)}
@@ -264,7 +265,7 @@ export function createRecitationView({
           form.elements.recited.dispatchEvent(new Event("input", { bubbles: true }));
         }
         if (button.dataset.ayahField) {
-          const range = await chooseAyahRange(state.quran_surahs ?? []);
+          const range = await chooseAyahRange(state.quran_surahs ?? [], state.quran_pages ?? []);
           if (range && form.isConnected) appendRequired(form.elements[button.dataset.ayahField], range);
         }
         if (button.hasAttribute("data-calculate-remainder")) {

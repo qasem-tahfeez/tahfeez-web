@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 
 from .student_profiles import PROFILE_COLUMNS, active_students, without_archived_activity
-from .recitation_ranges import monthly_ayah_counts
+from .recitation_ranges import monthly_ayah_counts, monthly_page_progress
 from .schedule import DAYS, active_days, recorded_day_keys, week_offsets, week_start, without_closed_days
 from .scoring import (
     ATTENDANCE_LABELS, ITEMS, RECITATION_ITEMS, criteria_for, daily_score, scoring_blocked,
@@ -125,8 +125,9 @@ def monthly_workbook_bytes(state, month, circle_name):
     """Summarize attendance and count available points on evaluated days only."""
     state = without_archived_activity(without_closed_days(state))
     rows = [["الطالب", "حاضر", "غائب", "بعذر", "النقاط", "النقاط المتاحة", "نسبة النقاط (%)", "نسبة الحضور (%)",
-             "آيات حفظ جديد", "آيات مراجعة"]]
+             "آيات حفظ جديد", "آيات مراجعة", "صفحات حفظ جديد", "صفحات مراجعة"]]
     ayahs = monthly_ayah_counts(state, month)
+    pages = monthly_page_progress(state, month)
     records = state["records"]
     attendance = state.get("attendance", {})
     days = {day: len(criteria_for(state, date.fromisoformat(day)))
@@ -146,13 +147,15 @@ def monthly_workbook_bytes(state, month, circle_name):
         percentage = (200 * points + maximum) // (2 * maximum) if maximum else None
         registered = sum(counts.values())
         attendance_pct = (200 * counts["present"] + registered) // (2 * registered) if registered else None
+        page_units = [pages.get(sid, {}).get(kind, {}).get("units") for kind in ("new", "review")]
         rows.append([student["name"], *counts.values(), points if maximum else None,
                      maximum if maximum else None, percentage, attendance_pct,
-                     *ayahs.get(sid, (None, None))])
+                     *ayahs.get(sid, (None, None)),
+                     *(round(value / 12, 4) if value is not None else None for value in page_units)])
     details = [["الحلقة", "الشهر"], [circle_name, month],
                ["النسبة تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب."],
                ["إنجاز التسميع يحسب الآيات المحدّدة دون تكرار داخل كل نوع خلال الشهر."]]
-    return pack_workbook([("التقرير الشهري", rows, [30, 12, 12, 12, 14, 18, 22, 22, 20, 20]),
+    return pack_workbook([("التقرير الشهري", rows, [30, 12, 12, 12, 14, 18, 22, 22, 20, 20, 22, 22]),
                           ("بيانات التقرير", details, [72, 18])])
 
 

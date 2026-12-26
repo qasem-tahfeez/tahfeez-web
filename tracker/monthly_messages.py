@@ -1,7 +1,7 @@
 """Editable parent messages built from one circle's confirmed monthly records."""
 
 from .schedule import without_closed_days
-from .recitation_ranges import confirmed_recitations, monthly_ayah_counts
+from .recitation_ranges import confirmed_recitations, monthly_page_progress
 from .student_profiles import active_students
 
 
@@ -13,19 +13,77 @@ def days_phrase(n, single, dual, plural):
     return f"{n} {plural}" if n <= 10 else f"{n} يومًا"
 
 
+PAGE_FRACTIONS = {2: "⅙", 3: "¼", 4: "⅓", 6: "½", 8: "⅔", 9: "¾", 10: "⅚"}
+
+
+def page_amount(units):
+    if units is None:
+        return None
+    whole, remainder = divmod(units, 12)
+    if not remainder:
+        return str(whole)
+    fraction = PAGE_FRACTIONS.get(remainder, f"{remainder}/12")
+    if not whole:
+        return fraction
+    return f"{whole}{fraction}" if remainder in PAGE_FRACTIONS else f"{whole} و{fraction}"
+
+
+def pages_phrase(units):
+    if units == 12:
+        return "صفحة واحدة"
+    if units == 24:
+        return "صفحتان"
+    whole, remainder = divmod(units, 12)
+    noun = "صفحات" if remainder == 0 and 3 <= whole <= 10 else "صفحة"
+    return f"{page_amount(units)} {noun}"
+
+
+def achievement_description(item, label):
+    scope = f"سورة {item['first']}" if item["first"] == item["last"] else f"من {item['first']} إلى {item['last']}"
+    units = item["units"]
+    prefix = f"{pages_phrase(units)} {label}" if units is not None else label
+    suffix = " (بقيت أجزاء بدون كسر محدد)" if item["incomplete"] else ""
+    return f"{prefix} — {scope}{suffix}"
+
+
+def highest_achievements(students, progress):
+    entries = []
+    for student in students:
+        kinds = progress.get(student["id"], {})
+        memorized = kinds.get("new", {}).get("units") or 0
+        reviewed = kinds.get("review", {}).get("units") or 0
+        if memorized > 0 and not kinds["new"]["incomplete"]:
+            entries.append((memorized, reviewed, student["name"]))
+    entries.sort(key=lambda entry: -entry[0])
+    medals = ("🥇", "🥈")
+    rank = -1
+    previous = None
+    lines = []
+    for memorized, reviewed, name in entries:
+        if memorized != previous:
+            rank += 1
+            previous = memorized
+        if rank == len(medals):
+            break
+        review = f" + {pages_phrase(reviewed)} مراجعة" if reviewed else ""
+        lines.append(f"{medals[rank]} {name} — {pages_phrase(memorized)} حفظ{review}.")
+    return lines
+
+
 def monthly_messages(state, month):
     state = without_closed_days(state)
     period = "\\".join(reversed(month.split("-")))
     attendance = [f"السلام عليكم ورحمة الله وبركاته....\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق حضور الطلاب خلال شهر {period}*، وذلك بهدف متابعة الالتزام بالحضور وتشجيع أبنائنا على المواظبة والاستمرار.\n\n*📋 الحضور والغياب المسجّل:*"]
-    recitation = [f"السلام عليكم ورحمة الله وبركاته ...\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق إنجاز الطلاب خلال شهر {period} في التسميع*، وذلك بهدف متابعة مستوى الحفظ وتشجيع أبنائنا على الاستمرار والاجتهاد.\n\n*إنجاز الطلاب:*"]
+    recitation = [f"السلام عليكم ورحمة الله وبركاته ...\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق إنجاز الطلاب خلال شهر {int(month[-2:])} في التسميع*، وذلك بهدف متابعة مستوى الحفظ وتشجيع أبنائنا على الاستمرار والاجتهاد.\n\n*إنجاز الطلاب:*"]
     regular, sessions = [], set()
     by_student = {}
     for day, student, text in sorted(confirmed_recitations(state, month)):
         if text.strip():
             by_student.setdefault(student, []).append((day, text.strip()))
-    ayahs = monthly_ayah_counts(state, month)
+    progress = monthly_page_progress(state, month)
+    students = active_students(state)
     roll = [v for d, v in state.get("attendance", {}).items() if d.startswith(month + "-")]
-    for student in active_students(state):
+    for student in students:
         sid, name = student["id"], student["name"]
         statuses = [v[sid] for v in roll if v.get(sid)]
         absent, excused = statuses.count("absent"), statuses.count("excused")
@@ -43,20 +101,27 @@ def monthly_messages(state, month):
             regular.append(name)
         heard = by_student.get(sid, [])
         sessions.update(d for d, _ in heard)
-        summary = "لم يُسجّل تسميع"
-        if heard:
-            summary = heard[0][1] if len(heard) == 1 else f"أول تسميع: {heard[0][1]}؛ آخر تسميع: {heard[-1][1]}"
-        if sid in ayahs:
-            memorized, reviewed = ayahs[sid]
-            result = []
-            if memorized:
-                result.append(f"حفظ جديد: {memorized} آية")
-            if reviewed:
-                result.append(f"مراجعة: {reviewed} آية")
-            summary += " · " + "، ".join(result)
+        kinds = progress.get(sid, {})
+        parts = [achievement_description(kinds[kind], label)
+                 for kind, label in (("new", "حفظ"), ("review", "مراجعة")) if kind in kinds]
+        if parts:
+            summary = "، بالإضافة إلى ".join(parts)
+        elif heard:
+            summary = heard[0][1] if len(heard) == 1 else f"من {heard[0][1]} إلى {heard[-1][1]}"
+        else:
+            summary = "لم يُسجّل تسميع"
         recitation.append(f"- *{name}:* {summary}")
     if regular:
         attendance.extend(["\n*أبرز الطلاب في المواظبة:* 💙", "الطلاب الذين حضروا ولم يُسجّل عليهم غياب:", "*" + "، ".join(regular) + "*"])
     attendance.append("\nنسأل الله أن يبارك في أبنائنا، وأن يعينهم على المواظبة على الحضور وحفظ كتاب الله وإتقانه.\n\n*وبارك الله فيكم على متابعتكم وحرصكم المستمر على أبنائكم. 🌷*")
-    recitation.append(f"\n📌 *عدد أيام التسميع المسجّلة خلال الشهر: {len(sessions)}.*\n\nنسأل الله أن يبارك في أبنائنا، وأن يجعل القرآن ربيع قلوبهم، وأن يوفقهم في حفظه وإتقانه والعمل به.")
-    return {"attendance": "\n".join(attendance), "recitation": "\n".join(recitation)}
+    recitation.append(f"\n📌 علمًا أن عدد أيام التسميع خلال شهر {int(month[-2:])} هو "
+                      f"{days_phrase(len(sessions), 'يوم واحد', 'يومان', 'أيام')}.")
+    highest = highest_achievements(students, progress)
+    if highest:
+        recitation.extend(["\n*أعلى إنجاز في التسميع:*", *highest])
+    recitation.append("\nنسأل الله أن يبارك في أبنائنا، وأن يجعل القرآن ربيع قلوبهم، وأن يوفقهم في حفظه وإتقانه والعمل به.")
+    page_values = {
+        sid: {kind: page_amount(item["units"]) for kind, item in kinds.items()}
+        for sid, kinds in progress.items()
+    }
+    return {"attendance": "\n".join(attendance), "recitation": "\n".join(recitation), "pages": page_values}
