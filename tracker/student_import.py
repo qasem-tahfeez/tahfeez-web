@@ -27,7 +27,7 @@ def read_xml(archive, name):
 def normalized(value):
     value = re.sub(r"[\u064b-\u065f\u0670ـ]", "", value)
     value = value.translate(str.maketrans("أإآٱىةؤئ", "اااايهوي"))
-    value = re.sub(r"\b(عبد|ابو)\s+", r"\1", value)
+    value = re.sub(r"^(عبد|ابو)\s+", r"\1", value.strip())
     return tuple(value.split())
 
 
@@ -112,11 +112,6 @@ def parse_student_rows(encoded):
     return profiles
 
 
-def ordered_tokens(short, long):
-    remaining = iter(long)
-    return all(any(token == candidate for candidate in remaining) for token in short)
-
-
 def plan_student_import(circle, workbook, overrides=None):
     overrides = {} if overrides is None else overrides
     if not isinstance(overrides, dict) or any(
@@ -137,7 +132,7 @@ def plan_student_import(circle, workbook, overrides=None):
         compatible = [
             student for student, _, short in existing
             if len(short) >= 2 and len(tokens) >= 2 and short[0] == tokens[0]
-            and short[-1] == tokens[-1] and ordered_tokens(short, tokens)
+            and short[-1] == tokens[-1]
         ]
         candidates = exact or compatible
         related = candidates or similar_students(tokens, existing)
