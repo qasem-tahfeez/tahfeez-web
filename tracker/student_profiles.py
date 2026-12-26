@@ -13,6 +13,29 @@ PROFILE_COLUMNS = (
 )
 
 
+def active_students(circle):
+    return [student for student in circle["students"] if not student.get("archived")]
+
+
+def without_archived_activity(circle):
+    """Keep archived records in storage while excluding them from the live view."""
+    archived_ids = {student["id"] for student in circle["students"] if student.get("archived")}
+    if not archived_ids:
+        return circle
+    view = dict(circle)
+    for field in ("records", "attendance", "notes", "score_edits", "recited", "homework",
+                  "homework_progress", "recitation_due", "absence_homework"):
+        if field not in view:
+            continue
+        days = {}
+        for date, entries in view[field].items():
+            visible = {sid: value for sid, value in entries.items() if sid not in archived_ids}
+            if visible:
+                days[date] = visible
+        view[field] = days
+    return view
+
+
 def validate_text(value, limit, label):
     if not isinstance(value, str):
         raise ValueError(f"أدخل {label} كنص.")

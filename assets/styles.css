@@ -348,7 +348,7 @@ form input:not([type="checkbox"], [type="radio"]) {
 form button.primary {
   width: 100%;
 }
-#roster div {
+.student-roster > div {
   border-top: 1px solid var(--line);
   padding: 8px 0;
   overflow-wrap: anywhere;

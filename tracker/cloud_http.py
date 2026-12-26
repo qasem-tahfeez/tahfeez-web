@@ -107,7 +107,7 @@ class CloudHandler(BaseHTTPRequestHandler):
         return parse_qs(urlsplit(self.path).query).get("export") == ["students"]
 
     def send_workbook(self, body):
-        filename = "بيانات_الطلاب.xlsx" if self.student_export() else "تقييم_الطلاب.xlsx"
+        filename = "سجل_الطلاب.xlsx" if self.student_export() else "تقييم_الطلاب.xlsx"
         name = quote(filename)
         self.send_response(200)
         self.send_cors_origin()

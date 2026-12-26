@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=1"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=student-directory-2" />
+    <link rel="stylesheet" href="/assets/styles.css?v=student-archive-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=1" />
-    <script type="module" src="/assets/app.js?v=student-directory-2"></script>
+    <script type="module" src="/assets/app.js?v=student-archive-1"></script>
   </head>
   <body>
     <section id="login" hidden>
@@ -361,7 +361,7 @@
         <section id="students-page" class="panel student-directory" aria-label="الطلاب" hidden>
           <div class="row between student-directory-actions">
             <h2>بيانات الطلاب</h2>
-            <button id="download-student-data" class="primary" type="button">تنزيل بيانات الطلاب Excel</button>
+            <button id="download-student-data" class="primary" type="button">تنزيل سجل الطلاب Excel</button>
           </div>
           <p id="student-directory-message" class="muted" role="status"></p>
           <div id="student-directory-onboarding" hidden>
@@ -402,7 +402,11 @@
               <button type="submit">معاينة الاستيراد</button>
             </form>
           </details>
-          <div id="roster"></div>
+          <div id="roster" class="student-roster"></div>
+          <details id="student-archive" class="batch-add" hidden>
+            <summary>أرشيف الطلاب <span id="student-archive-count"></span></summary>
+            <div id="archived-roster" class="student-roster"></div>
+          </details>
         </section>
         <footer class="row between">
           <span class="row"

@@ -8,7 +8,7 @@ from secrets import token_bytes
 from uuid import uuid4
 
 from .schedule import MISSED_ATTENDANCE_STATUSES, recitation_assignment_due, without_closed_days
-from .student_profiles import save_profiles
+from .student_profiles import save_profiles, without_archived_activity
 from .student_import import plan_student_import
 
 
@@ -85,7 +85,7 @@ def needs_onboarding(state):
 
 def public_state(state, actor, requested):
     key, circle, allowed = select_circle(state, actor, requested)
-    circle = without_closed_days(circle)
+    circle = without_archived_activity(without_closed_days(circle))
     response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
     response["students"] = [
         {key: value for key, value in student.items() if key != "profile"}
@@ -123,7 +123,10 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
         entries, summary = plan_student_import(selected, payload.get("workbook"), payload.get("overrides"))
         if payload.get("preview") is True or summary["ambiguous_rows"]:
             return summary
-        return {**summary, **save_profiles(selected, entries, allow_new=True)}
+        saved = save_profiles(selected, entries, allow_new=True) if entries else {
+            "saved_profiles": 0, "created_students": 0,
+        }
+        return {**summary, **saved}
     if action == "set_evaluation_enabled":
         enabled = payload.get("enabled")
         if type(enabled) is not bool:

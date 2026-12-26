@@ -186,17 +186,9 @@ export function createRecitationView({
           const key = saveKey(date, id);
           const draft = recitationDrafts.get(key);
           const values = draft || saved;
-          const active = editable && !student.archived;
+          const active = editable;
           const note = state.notes?.[date]?.[id];
           const completed = state.homework?.[date]?.[id];
-          if (
-            student.archived &&
-            !saved.recited &&
-            !saved.required &&
-            !completed &&
-            !note
-          )
-            return "";
           return `<article id="recitation-card-${id}" class="recitation-card" tabindex="-1">
       <h3><button class="plain student-link" data-history="${id}">${esc(student.name)}</button></h3>
       ${homeworkMarkup(date, student, completed, active)}
@@ -327,6 +319,7 @@ export function createRecitationView({
     const required = [];
     const actual = [];
     for (const student of state.students) {
+      if (student.archived) continue;
       const values = recitationValues(date, student.id, due);
       if (values.required)
         required.push(`${student.name} : ${values.required}`);
@@ -340,7 +333,7 @@ export function createRecitationView({
         actual.join("\n")
       : "";
     $("recitation-export-drafts").hidden = !state.students.some((student) =>
-      recitationDrafts.has(saveKey(date, student.id)),
+      !student.archived && recitationDrafts.has(saveKey(date, student.id)),
     );
     $("recitation-copy-status").textContent = "";
     for (const type of ["required", "actual"]) {

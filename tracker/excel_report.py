@@ -8,7 +8,7 @@ from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-from .student_profiles import PROFILE_COLUMNS
+from .student_profiles import PROFILE_COLUMNS, active_students, without_archived_activity
 from .schedule import DAYS, active_days, recorded_day_keys, week_offsets, week_start, without_closed_days
 from .scoring import (
     ATTENDANCE_LABELS, ITEMS, RECITATION_ITEMS, criteria_for, daily_score, scoring_blocked,
@@ -42,12 +42,13 @@ def report_offsets(state, weeks):
 def weekly_rows(state, only_week=None):
     weeks = report_weeks(state, only_week)
     columns = report_offsets(state, weeks)
+    students = active_students(state)
     result = []
     for start in weeks:
         offsets = week_offsets(state, start)
         maximum = sum(len(criteria_for(state, start + timedelta(days=i))) for i in offsets)
         rows = []
-        for student in state["students"]:
+        for student in students:
             scores = []
             for offset in columns:
                 day = (start + timedelta(days=offset)).isoformat()
@@ -121,13 +122,13 @@ def requested_month(path):
 
 def monthly_workbook_bytes(state, month, circle_name):
     """Summarize attendance and count available points on evaluated days only."""
-    state = without_closed_days(state)
+    state = without_archived_activity(without_closed_days(state))
     rows = [["الطالب", "حاضر", "غائب", "بعذر", "النقاط", "النقاط المتاحة", "نسبة النقاط (%)", "نسبة الحضور (%)"]]
     records = state["records"]
     attendance = state.get("attendance", {})
     days = {day: len(criteria_for(state, date.fromisoformat(day)))
             for day in records.keys() | attendance.keys() if day.startswith(month + "-")}
-    for student in state["students"]:
+    for student in active_students(state):
         sid = student["id"]
         counts = dict.fromkeys(ATTENDANCE_LABELS, 0)
         points = maximum = 0
@@ -139,8 +140,6 @@ def monthly_workbook_bytes(state, month, circle_name):
             if state.get("evaluation_enabled") is not False and bits is not None and not scoring_blocked(state, day, sid):
                 points += sum(bits)
                 maximum += available
-        if student.get("archived") and not maximum and not any(counts.values()):
-            continue
         percentage = (200 * points + maximum) // (2 * maximum) if maximum else None
         registered = sum(counts.values())
         attendance_pct = (200 * counts["present"] + registered) // (2 * registered) if registered else None
@@ -159,7 +158,7 @@ def daily_sheet(state, only_week):
             criteria_labels.update(dict.fromkeys(labels))
     daily = [["التاريخ", "اليوم", "الطالب", "المجموع", "الحد الأقصى", "ملاحظة التسميع",
               "الحضور", "آخر تعديل للنقاط", "وقت التعديل (UTC)", "نوع التعديل", *criteria_labels]]
-    names = {s["id"]: s["name"] for s in state["students"]}
+    names = {student["id"]: student["name"] for student in active_students(state)}
     notes = state.get("notes", {})
     attendance = state.get("attendance", {})
     edits = state.get("score_edits", {})
@@ -192,7 +191,7 @@ def daily_sheet(state, only_week):
 
 def workbook_bytes(state, only_week=None):
     """Generate an XLSX for one circle, optionally limited to one week."""
-    state = without_closed_days(state)
+    state = without_archived_activity(without_closed_days(state))
     if state.get("evaluation_enabled") is False:
         state = {**state, "records": {}, "score_edits": {}}
     daily, daily_widths, participants = daily_sheet(state, only_week)
@@ -200,9 +199,9 @@ def workbook_bytes(state, only_week=None):
     weekly = [["بداية الأسبوع", "الطالب", *[DAYS[i] for i in columns],
                "المجموع", "الترتيب", "الحد الأقصى"], *weekly_rows(state, only_week)]
     students = [["رقم الطالب", "اسم الطالب", "الحالة"], *[
-        [s["id"], s["name"], "مؤرشف" if s.get("archived") else "نشط"]
-        for s in state["students"]
-        if only_week is None or s["id"] in participants
+        [student["id"], student["name"], "نشط"]
+        for student in active_students(state)
+        if only_week is None or student["id"] in participants
     ]]
     sheets = [("التقييم اليومي", daily, daily_widths),
               ("الترتيب الأسبوعي", weekly, [19, 28] + [15] * len(columns) + [14, 14, 16]),
@@ -212,7 +211,7 @@ def workbook_bytes(state, only_week=None):
 
 def student_workbook_bytes(state):
     rows = [[label for _, label, _, _ in PROFILE_COLUMNS]]
-    for student in state["students"]:
+    for student in active_students(state):
         profile = student.get("profile", {})
         rows.append([
             profile.get(key, student["name"] if key == "full_name" else "")

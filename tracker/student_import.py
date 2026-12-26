@@ -93,7 +93,7 @@ def parse_student_rows(encoded):
     headings = [normalized(rows[0][1].get(column, ("", False))[0]) for column in "ABCDEF"]
     expected = [normalized(label) for _, label, _, _ in PROFILE_COLUMNS]
     if headings != expected:
-        raise ValueError("ترتيب أعمدة الملف غير مطابق. استخدم ملف «تنزيل بيانات الطلاب Excel».")
+        raise ValueError("ترتيب أعمدة الملف غير مطابق. استخدم ملف «تنزيل سجل الطلاب Excel».")
     profiles = []
     for row, cells in rows[1:]:
         profile = {}
@@ -123,7 +123,7 @@ def plan_student_import(circle, workbook, overrides=None):
                  normalized(student["name"])) for student in circle["students"]]
     by_id = {student["id"]: student for student, _, _ in existing}
     entries, review = [], []
-    matched = 0
+    matched = skipped_archived = 0
     used_ids, used_names = set(), set()
     for row, profile in parse_student_rows(workbook):
         full_name = profile["full_name"]
@@ -137,8 +137,10 @@ def plan_student_import(circle, workbook, overrides=None):
         candidates = exact or compatible
         related = candidates or similar_students(tokens, existing)
         override = overrides.get(str(row))
-        if override and override != "new" and override not in by_id:
-            raise ValueError(f"الطالب المختار في الصف {row} غير موجود في هذه الحلقة.")
+        if override and override != "new" and (
+            override not in by_id or by_id[override].get("archived")
+        ):
+            raise ValueError(f"الطالب المختار في الصف {row} غير نشط في هذه الحلقة.")
 
         if override == "new":
             student = None
@@ -147,7 +149,9 @@ def plan_student_import(circle, workbook, overrides=None):
         else:
             student = candidates[0] if len(candidates) == 1 else None
 
-        if student is not None and student["id"] not in used_ids:
+        if student is not None and student.get("archived"):
+            skipped_archived += 1
+        elif student is not None and student["id"] not in used_ids:
             used_ids.add(student["id"])
             matched += 1
             entries.append({"id": student["id"], "profile": profile})
@@ -156,9 +160,11 @@ def plan_student_import(circle, workbook, overrides=None):
             entries.append({"name": full_name, "profile": profile})
         else:
             review.append({"row": row, "full_name": full_name,
-                           "suggested": [item["id"] for item in related]})
+                           "suggested": [item["id"] for item in related if not item.get("archived")]})
     summary = {"matched": matched, "new_students": len(entries)-matched,
                "ambiguous_rows": [item["row"] for item in review]}
+    if skipped_archived:
+        summary["skipped_archived"] = skipped_archived
     if review:
         summary["review"] = review
     return entries, summary

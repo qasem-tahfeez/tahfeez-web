@@ -1,4 +1,4 @@
-import { createRecitationView } from "./recitation.js?v=absence-homework-3";
+import { createRecitationView } from "./recitation.js?v=student-archive-1";
 
 const DAYS = [
   "السبت",
@@ -79,6 +79,7 @@ function showLogin(message = "") {
   authorization = "";
   rosterTab = false;
   $("student-import-file").value = "";
+  $("student-archive").open = false;
   showImportReview([], {});
   state = { students: [], records: {} };
   document
@@ -442,7 +443,7 @@ function monthlyRows(month) {
   ]
     .filter((date) => date.startsWith(month + "-"))
     .map(parse);
-  return state.students.flatMap((student) => {
+  return state.students.filter((student) => !student.archived).map((student) => {
     let points = 0,
       maximum = 0;
     const counts = { present: 0, absent: 0, excused: 0 };
@@ -455,9 +456,7 @@ function monthlyRows(month) {
         maximum += criteriaFor(day).length;
       }
     }
-    return student.archived && !maximum && !Object.values(counts).some(Boolean)
-      ? []
-      : [{ student, points, maximum, counts }];
+    return { student, points, maximum, counts };
   });
 }
 const messageDrafts = new Map();
@@ -928,21 +927,28 @@ function renderDailyTable({
 }
 
 function renderRoster() {
-  $("roster").innerHTML =
-    state.students
-      .map(
-        (student) => `
-   <div class="row between"><span><button class="plain student-link" data-history="${student.id}">${esc(student.name)}</button> ${student.archived ? "<small>مؤرشف</small>" : ""}</span>
-     <span class="student-tools"><button type="button" data-profile="${student.id}">البيانات</button>${
-       student.archived
-         ? `<button class="plain" type="button" data-restore="${student.id}">استعادة</button>
-          <button class="plain danger" type="button" data-delete="${student.id}">حذف نهائي</button>`
-         : `<button class="plain" type="button" data-archive="${student.id}">أرشفة</button>`
-     }
-     </span></div>`,
-      )
-      .join("") || '<p class="muted">لا يوجد طلاب بعد</p>';
-  $("roster").querySelectorAll("[data-profile]").forEach((button) => {
+  const active = state.students.filter((student) => !student.archived);
+  const archived = state.students.filter((student) => student.archived);
+  $("roster").innerHTML = active.map((student) => `
+    <div class="row between">
+      <button class="plain student-link" data-history="${student.id}">${esc(student.name)}</button>
+      <span class="student-tools">
+        <button type="button" data-profile="${student.id}">البيانات</button>
+        <button class="plain" type="button" data-archive="${student.id}">أرشفة</button>
+      </span>
+    </div>`).join("") || '<p class="muted">لا يوجد طلاب نشطون.</p>';
+  $("student-archive").hidden = !archived.length;
+  $("student-archive-count").textContent = `(${archived.length})`;
+  $("archived-roster").innerHTML = archived.map((student) => `
+    <div class="row between">
+      <span>${esc(student.name)}</span>
+      <span class="student-tools">
+        <button type="button" data-profile="${student.id}">البيانات</button>
+        <button class="plain" type="button" data-restore="${student.id}">استعادة</button>
+        <button class="plain danger" type="button" data-delete="${student.id}">حذف نهائي</button>
+      </span>
+    </div>`).join("");
+  $("students-page").querySelectorAll("[data-profile]").forEach((button) => {
     button.onclick = () => openStudentProfile(button.dataset.profile);
   });
   document.querySelectorAll("[data-archive]").forEach((button) => {
@@ -972,6 +978,7 @@ function renderRoster() {
 
 function renderWeeklyTable(saturday, offsets, empty) {
   const rows = state.students
+    .filter((student) => !student.archived)
     .map((st) => {
       const scores = offsets.map(
         (i) => dailyScore(plus(saturday, i), st.id) ?? null,
@@ -979,13 +986,11 @@ function renderWeeklyTable(saturday, offsets, empty) {
       return {
         id: st.id,
         name: st.name,
-        archived: st.archived,
         scores,
         total: scores.reduce((a, b) => a + (b || 0), 0),
         evaluated: scores.some((v) => v !== null),
       };
     })
-    .filter((row) => !row.archived || row.evaluated)
     .sort(
       (a, b) =>
         Number(b.evaluated) - Number(a.evaluated) ||
@@ -1157,7 +1162,7 @@ function render() {
   if (recitation) {
     $("daily").replaceChildren();
     recitationView.render(
-      emptyRecitation ? [] : state.students,
+      emptyRecitation ? [] : active,
       editable,
       empty,
     );
@@ -1514,12 +1519,12 @@ function showImportReview(rows, selected) {
     select.required = true;
     select.add(new Option("اختر الطالب", ""));
     select.add(new Option("إضافة طالب جديد", "new"));
-    const students = [...state.students].sort((first, second) =>
-      Number(suggested.includes(second.id)) - Number(suggested.includes(first.id)));
+    const students = state.students.filter((student) => !student.archived)
+      .sort((first, second) =>
+        Number(suggested.includes(second.id)) - Number(suggested.includes(first.id)));
     for (const student of students) {
       const hint = suggested.includes(student.id) ? " · اسم قريب" : "";
-      const archived = student.archived ? " · مؤرشف" : "";
-      select.add(new Option(student.name + archived + hint, student.id));
+      select.add(new Option(student.name + hint, student.id));
     }
     select.value = selected[row] || "";
     label.append(select);
@@ -1558,9 +1563,16 @@ $("student-import-form").onsubmit = async (event) => {
       error("راجع مطابقة الأسماء قبل الحفظ.");
       return;
     }
+    const skipped = summary.skipped_archived
+      ? ` تم تخطّي ${summary.skipped_archived} طالب مؤرشف.`
+      : "";
+    if (!summary.matched && !summary.new_students) {
+      $("student-directory-message").textContent = skipped.trim();
+      return;
+    }
     const confirmed = await confirmAction({
       title: "استيراد بيانات الطلاب",
-      message: `الحلقة: ${state.circles[circle]}. تحديث ${summary.matched} طالب وإضافة ${summary.new_students} طالب. سيُستبدل محتوى حقول البيانات المستوردة.`,
+      message: `الحلقة: ${state.circles[circle]}. تحديث ${summary.matched} طالب وإضافة ${summary.new_students} طالب. سيُستبدل محتوى حقول البيانات المستوردة.${skipped}`,
       accept: "حفظ البيانات",
     });
     if (!confirmed || circle !== state.circle_id) return;
@@ -1572,7 +1584,7 @@ $("student-import-form").onsubmit = async (event) => {
       input.value = "";
       showImportReview([], {});
       $("student-directory-message").textContent =
-        `تم استيراد بيانات ${saved.batch_result.saved_profiles} طالب.`;
+        `تم استيراد بيانات ${saved.batch_result.saved_profiles} طالب.${skipped}`;
     }
   } catch (failure) {
     if (ready) error(failure.message || "تعذّر استيراد الملف.");
@@ -1644,7 +1656,7 @@ $("download-student-data").onclick = async (event) => {
   const circle = state.circle_id;
   button.disabled = true;
   try {
-    await saveExcelFile("?export=students", "بيانات_الطلاب.xlsx", circle);
+    await saveExcelFile("?export=students", "سجل_الطلاب.xlsx", circle);
   } catch (failure) {
     if (ready && circle === state.circle_id) error(failure.message);
   } finally {
@@ -1813,6 +1825,7 @@ $("active-circle").onchange = async (event) => {
   }
   const circle = event.target.value;
   $("student-import-file").value = "";
+  $("student-archive").open = false;
   showImportReview([], {});
   busy = true;
   $("app").setAttribute("inert", "");
