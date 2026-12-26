@@ -1,3 +1,5 @@
+import { chooseAyahRange } from "./ayahs.js?v=1";
+
 // Recitation cards, drafts, and text sharing. The app owns the session and API.
 export function createRecitationView({
   $,
@@ -56,14 +58,13 @@ export function createRecitationView({
   const RECITATION_TEMPLATES = {
     new: "حفظ جديد: ",
     review: "مراجعة: ",
-    verses: "من آية … إلى آية …",
   };
 
-  function recitationShortcuts(id, remainder) {
+  function recitationShortcuts(id, remainder, canPick) {
     return `<div class="recitation-shortcuts row" role="group" aria-label="قوالب المطلوب">
     <button type="button" data-recitation-template="new">حفظ جديد</button>
     <button type="button" data-recitation-template="review">مراجعة</button>
-    <button type="button" data-recitation-template="verses">من آية إلى آية</button>
+    ${canPick ? '<button type="button" data-ayah-field="required">تحديد السورة والآيات</button>' : ""}
   </div>
   <label for="remainder-${id}">باقي الحفظ</label>
   <div class="recitation-remainder">
@@ -102,7 +103,7 @@ export function createRecitationView({
     const prefix = existing ? existing + "؛ " : "";
     const combined = prefix + text;
     input.setCustomValidity(
-      combined.length > input.maxLength ? "المطلوب يتجاوز 300 حرف." : "",
+      combined.length > input.maxLength ? "النص يتجاوز 300 حرف." : "",
     );
     if (!input.reportValidity()) {
       input.setCustomValidity("");
@@ -189,17 +190,25 @@ export function createRecitationView({
           const active = editable;
           const note = state.notes?.[date]?.[id];
           const completed = state.homework?.[date]?.[id];
+          const attendance = state.attendance?.[date]?.[id];
+          const canComplete = active && Boolean(completed) && !["absent", "excused"].includes(attendance);
+          const canPick = active && Boolean(state.quran_surahs?.length);
           return `<article id="recitation-card-${id}" class="recitation-card" tabindex="-1">
       <h3><button class="plain student-link" data-history="${id}">${esc(student.name)}</button></h3>
       ${homeworkMarkup(date, student, completed, active)}
       <form class="recitation-form" data-recitation-id="${id}">
         <label for="recited-${id}">ما تم تسميعه</label>
         <input id="recited-${id}" name="recited" maxlength="300" value="${esc(values.recited)}" ${active ? "" : "readonly"} />
-        <label for="required-${id}">المطلوب تسميعه المرة القادمة</label>
+        ${canPick || canComplete ? `<div class="row recitation-entry-tools">
+        ${canComplete ? '<button type="button" data-complete-assignment>سمّع كامل المطلوب</button>' : ""}
+        ${canPick ? '<button type="button" data-ayah-field="recited">تحديد السورة والآيات</button>' : ""}
+        ${canComplete ? `<small data-complete-label ${draft?.complete_assignment ? "" : "hidden"}>سيُسجّل تم التسميع عند الحفظ.</small>` : ""}
+      </div>` : ""}
+      <label for="required-${id}">المطلوب تسميعه المرة القادمة</label>
         ${values.due ? `<small>${format(parse(values.due))}</small>` : "<small>حدّد يوم تسميع قادم لإضافة المطلوب.</small>"}
         <input id="required-${id}" name="required" maxlength="300" value="${esc(values.required)}" ${active && values.due ? "" : "readonly"} />
         ${active && values.due && homeworkStatus(date, id) === "partial" ? '<button type="button" data-calculate-remainder>احسب باقي المطلوب</button>' : ""}
-        ${active && values.due ? recitationShortcuts(id, recitationRemainders.get(key) || "") : ""}
+        ${active && values.due ? recitationShortcuts(id, recitationRemainders.get(key) || "", canPick) : ""}
         ${active ? '<button class="primary">حفظ</button>' : ""}
         <small class="card-save" id="save-${id}" role="status">${feedbackMarkup(key, id) || (draft ? "تعديلات غير محفوظة" : "")}</small>
       </form>
@@ -211,10 +220,13 @@ export function createRecitationView({
     for (const form of entries.querySelectorAll(".recitation-form")) {
       const id = form.dataset.recitationId;
       const key = saveKey(date, id);
+      let completeAssignment = recitationDrafts.get(key)?.complete_assignment === true;
+      const assigned = state.homework?.[date]?.[id] || "";
       const readValues = () => ({
         recited: form.elements.recited.value,
         required: form.elements.required.value,
         due: (recitationDrafts.get(key) || recitationValues(date, id, due)).due,
+        complete_assignment: completeAssignment,
       });
       form.oninput = (event) => {
         const input = event.target;
@@ -226,23 +238,35 @@ export function createRecitationView({
           else recitationRemainders.delete(key);
           return;
         }
+        if (input.name === "recited" && input.value.trim() !== assigned) completeAssignment = false;
+        const completionLabel = form.querySelector("[data-complete-label]");
+        if (completionLabel) completionLabel.hidden = !completeAssignment;
         const values = readValues();
         const saved = recitationValues(date, id, due);
         const changed =
           values.recited.trim() !== saved.recited ||
-          values.required.trim() !== saved.required;
+          values.required.trim() !== saved.required || completeAssignment;
         if (changed) recitationDrafts.set(key, values);
         else recitationDrafts.delete(key);
         clearFeedback(key);
         $("save-" + id).textContent = changed ? "تعديلات غير محفوظة" : "";
         updateRecitationSaveAll();
       };
-      form.onclick = (event) => {
+      form.onclick = async (event) => {
         const button = event.target.closest("button");
         if (!button || context().busy) return;
         const template =
           RECITATION_TEMPLATES[button.dataset.recitationTemplate];
         if (template) appendRequired(form.elements.required, template);
+        if (button.hasAttribute("data-complete-assignment")) {
+          completeAssignment = true;
+          form.elements.recited.value = assigned;
+          form.elements.recited.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (button.dataset.ayahField) {
+          const range = await chooseAyahRange(state.quran_surahs ?? []);
+          if (range && form.isConnected) appendRequired(form.elements[button.dataset.ayahField], range);
+        }
         if (button.hasAttribute("data-calculate-remainder")) {
           const assigned = context().state.homework?.[date]?.[id] || "";
           const heard = new Set(homeworkParts(form.elements.recited.value).map(homeworkComparisonKey));
@@ -286,6 +310,9 @@ export function createRecitationView({
     if (!id) return;
     const date = iso(context().selected);
     const status = control.value;
+    const key = saveKey(date, id);
+    const draft = recitationDrafts.get(key);
+    if (draft?.complete_assignment) recitationDrafts.set(key, { ...draft, complete_assignment: false });
     if (
       !(await act({
         action: "save_homework_progress",
@@ -294,6 +321,7 @@ export function createRecitationView({
         status: control.value,
       }))
     ) {
+      if (draft?.complete_assignment) recitationDrafts.set(key, draft);
       control.value = homeworkStatus(date, id);
       return;
     }

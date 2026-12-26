@@ -59,6 +59,13 @@ def should_write(circle, payload):
             current_value(circle, "homework", due, student, ""),
         ]
         desired = [payload.get("recited"), payload.get("required")]
+        if payload.get("complete_assignment") is True:
+            assigned = current_value(circle, "homework", date, student, "")
+            status = current_value(circle, "attendance", date, student, "")
+            if not assigned or assigned != desired[0] or status in ("absent", "excused"):
+                revision_conflict()
+            current.append(current_value(circle, "homework_progress", date, student, ""))
+            desired.append("done")
     else:
         raise ValueError("هذه العملية غير متاحة للمزامنة.")
     if current == desired:

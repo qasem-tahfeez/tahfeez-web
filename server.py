@@ -24,6 +24,7 @@ STATIC_FILES = {
     "/": ("index.html", "text/html"),
     "/assets/app.js": ("assets/app.js", "text/javascript"),
     "/assets/recitation.js": ("assets/recitation.js", "text/javascript"),
+    "/assets/ayahs.js": ("assets/ayahs.js", "text/javascript"),
     "/assets/styles.css": ("assets/styles.css", "text/css"),
     "/assets/theme.css": ("assets/theme.css", "text/css"),
     "/assets/theme.js": ("assets/theme.js", "text/javascript"),

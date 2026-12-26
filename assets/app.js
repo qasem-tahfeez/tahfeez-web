@@ -1,4 +1,5 @@
-import { createRecitationView } from "./recitation.js?v=student-archive-1";
+import { createRecitationView } from "./recitation.js?v=ayah-ranges-1";
+import { monthlyAyahCounts } from "./ayahs.js?v=1";
 
 const DAYS = [
   "السبت",
@@ -468,15 +469,17 @@ function renderMonthlyReport() {
   const month = $("report-month").value;
   $("report-month-display").textContent = month ? month.split("-").reverse().join("\\") : "—";
   const rows = month ? monthlyRows(month) : [];
+  const ayahs = monthlyAyahCounts(state.recitation_ranges, month);
   $("monthly-body").innerHTML = rows.length
     ? `<div class="monthly-table" tabindex="0" aria-label="جدول التقرير الشهري"><table>
-      <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>نسبة النقاط</th><th>نسبة الحضور</th></tr></thead>
+      <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>نسبة النقاط</th><th>نسبة الحضور</th><th>آيات حفظ جديد</th><th>آيات مراجعة</th></tr></thead>
       <tbody>${rows
         .map(
           ({ student, points, maximum, counts }) =>
             `<tr><th scope="row"><button class="plain student-link" data-month-student="${student.id}">${esc(student.name)}</button></th>
         <td>${counts.present}</td><td>${counts.absent}</td><td>${counts.excused}</td>
-        <td dir="ltr">${maximum ? points + " / " + maximum : "—"}</td><td>${maximum ? Math.round((100 * points) / maximum) + "%" : "—"}</td><td>${counts.present + counts.absent + counts.excused ? Math.round(100 * counts.present / (counts.present + counts.absent + counts.excused)) + "%" : "—"}</td></tr>`,
+        <td dir="ltr">${maximum ? points + " / " + maximum : "—"}</td><td>${maximum ? Math.round((100 * points) / maximum) + "%" : "—"}</td><td>${counts.present + counts.absent + counts.excused ? Math.round(100 * counts.present / (counts.present + counts.absent + counts.excused)) + "%" : "—"}</td>
+        <td>${ayahs.get(student.id)?.new.size ?? "—"}</td><td>${ayahs.get(student.id)?.review.size ?? "—"}</td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : '<p class="muted">لا يوجد طلاب لعرضهم لهذا الشهر.</p>';

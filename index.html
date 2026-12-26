@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=1"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=student-archive-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=ayah-ranges-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=1" />
-    <script type="module" src="/assets/app.js?v=student-archive-1"></script>
+    <script type="module" src="/assets/app.js?v=ayah-ranges-1"></script>
   </head>
   <body>
     <section id="login" hidden>
@@ -427,6 +427,26 @@
           ><span id="hint"></span>
         </footer>
       </main>
+      <dialog id="ayah-picker" aria-labelledby="ayah-picker-title">
+        <div class="row between">
+          <h2 id="ayah-picker-title">تحديد السورة والآيات</h2>
+          <button type="submit" form="ayah-picker-form" value="cancel" formnovalidate class="plain" aria-label="إلغاء">×</button>
+        </div>
+        <form id="ayah-picker-form" class="admin-form" method="dialog">
+          <label for="ayah-kind">نوع التسميع</label>
+          <select id="ayah-kind" name="kind">
+            <option value="new">حفظ جديد</option>
+            <option value="review">مراجعة</option>
+          </select>
+          <label for="ayah-surah">السورة</label>
+          <select id="ayah-surah" name="surah"></select>
+          <div class="ayah-fields">
+            <label>من آية <input name="start" type="number" min="1" step="1" required></label>
+            <label>إلى آية <input name="end" type="number" min="1" step="1" required></label>
+          </div>
+          <button class="primary" type="submit" value="add">إضافة الآيات</button>
+        </form>
+      </dialog>
       <dialog id="student-profile-dialog" aria-labelledby="student-profile-title">
         <div class="row between">
           <h2 id="student-profile-title"></h2>
@@ -479,7 +499,7 @@
           <input id="report-month" type="month" aria-label="الشهر" required />
         </label>
         <p class="muted">
-          نسبة الحضور = الحاضر ÷ مجموع أيام الحضور والغياب والعذر المسجّلة. نسبة النقاط تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب.
+          نسبة الحضور = الحاضر ÷ مجموع أيام الحضور والغياب والعذر المسجّلة. نسبة النقاط تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب. تُحتسب الآيات المحددة مرة واحدة لكل نوع خلال الشهر.
         </p>
         <div id="monthly-body"></div>
         <div class="row monthly-export">

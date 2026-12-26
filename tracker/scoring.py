@@ -381,10 +381,21 @@ def validate_recitation_entry(state, day, student_id, payload, next_due):
         raise ValueError("تغيّر موعد الواجب. حدّث الصفحة قبل الحفظ.")
     if required.strip() and not due:
         raise ValueError("حدّد موعد تسميع قادم قبل تسجيل المطلوب.")
-    return student_id, recited.strip(), required.strip(), due
+    complete = payload.get("complete_assignment", False)
+    if type(complete) is not bool:
+        raise ValueError("حالة إتمام المطلوب غير صحيحة.")
+    if complete:
+        assigned = state.get("homework", {}).get(key, {}).get(student_id, "")
+        if not assigned or recited.strip() != assigned:
+            raise ValueError("تغيّر المطلوب. راجعه قبل تسجيل التسميع كاملًا.")
+        if scoring_blocked(state, key, student_id):
+            raise ValueError("لا يمكن إتمام مطلوب طالب غائب أو بعذر.")
+    return student_id, recited.strip(), required.strip(), due, complete
 
 
-def write_recitation_entry(state, key, student_id, recited, required, due):
+def write_recitation_entry(state, key, student_id, recited, required, due, complete):
+    if complete:
+        save_homework_progress(state, key, student_id, "done")
     actual = state.setdefault("recited", {})
     if recited:
         actual.setdefault(key, {})[student_id] = recited

@@ -1,6 +1,7 @@
 """Editable parent messages built from one circle's confirmed monthly records."""
 
 from .schedule import without_closed_days
+from .recitation_ranges import confirmed_recitations, monthly_ayah_counts
 from .student_profiles import active_students
 
 
@@ -18,7 +19,11 @@ def monthly_messages(state, month):
     attendance = [f"السلام عليكم ورحمة الله وبركاته....\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق حضور الطلاب خلال شهر {period}*، وذلك بهدف متابعة الالتزام بالحضور وتشجيع أبنائنا على المواظبة والاستمرار.\n\n*📋 الحضور والغياب المسجّل:*"]
     recitation = [f"السلام عليكم ورحمة الله وبركاته ...\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق إنجاز الطلاب خلال شهر {period} في التسميع*، وذلك بهدف متابعة مستوى الحفظ وتشجيع أبنائنا على الاستمرار والاجتهاد.\n\n*إنجاز الطلاب:*"]
     regular, sessions = [], set()
-    dates = sorted((d, v) for d, v in state.get("recited", {}).items() if d.startswith(month + "-"))
+    by_student = {}
+    for day, student, text in sorted(confirmed_recitations(state, month)):
+        if text.strip():
+            by_student.setdefault(student, []).append((day, text.strip()))
+    ayahs = monthly_ayah_counts(state, month)
     roll = [v for d, v in state.get("attendance", {}).items() if d.startswith(month + "-")]
     for student in active_students(state):
         sid, name = student["id"], student["name"]
@@ -36,11 +41,19 @@ def monthly_messages(state, month):
         attendance.append(f"- *{name}:* {summary}")
         if "present" in statuses and not absent:
             regular.append(name)
-        heard = [(d, v[sid].strip()) for d, v in dates if str(v.get(sid) or "").strip()]
+        heard = by_student.get(sid, [])
         sessions.update(d for d, _ in heard)
         summary = "لم يُسجّل تسميع"
         if heard:
             summary = heard[0][1] if len(heard) == 1 else f"أول تسميع: {heard[0][1]}؛ آخر تسميع: {heard[-1][1]}"
+        if sid in ayahs:
+            memorized, reviewed = ayahs[sid]
+            result = []
+            if memorized:
+                result.append(f"حفظ جديد: {memorized} آية")
+            if reviewed:
+                result.append(f"مراجعة: {reviewed} آية")
+            summary += " · " + "، ".join(result)
         recitation.append(f"- *{name}:* {summary}")
     if regular:
         attendance.extend(["\n*أبرز الطلاب في المواظبة:* 💙", "الطلاب الذين حضروا ولم يُسجّل عليهم غياب:", "*" + "، ".join(regular) + "*"])

@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from .schedule import MISSED_ATTENDANCE_STATUSES, recitation_assignment_due, without_closed_days
 from .student_profiles import save_profiles, without_archived_activity
+from .quran_metadata import SURAHS
+from .recitation_ranges import recitation_ranges
 from .student_import import plan_student_import
 
 
@@ -102,6 +104,8 @@ def public_state(state, actor, requested):
         response["recitation_due"] = links
     response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
     response["can_manage_circle"] = True
+    response["quran_surahs"] = SURAHS
+    response["recitation_ranges"] = recitation_ranges(circle)
     response["needs_onboarding"] = actor["admin"] and needs_onboarding(state)
     if actor["admin"]:
         response["accounts"] = [public_account(name, account)
