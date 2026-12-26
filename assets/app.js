@@ -78,6 +78,8 @@ function showLogin(message = "") {
   ready = false;
   authorization = "";
   rosterTab = false;
+  $("student-import-file").value = "";
+  showImportReview([], {});
   state = { students: [], records: {} };
   document
     .querySelectorAll("#app dialog[open]")
@@ -1496,6 +1498,36 @@ function openRoster() {
 $("studentsTab").onclick = openRoster;
 $("student-directory-create-circle").onclick = () => openSettings("circles");
 
+function showImportReview(rows, selected) {
+  const section = $("student-import-review");
+  section.replaceChildren();
+  section.hidden = rows.length === 0;
+  if (!rows.length) return;
+  const help = document.createElement("p");
+  help.textContent = "حدّد الطالب المقابل لكل صف، أو اختر إضافة طالب جديد.";
+  section.append(help);
+  for (const { row, full_name, suggested } of rows) {
+    const label = document.createElement("label");
+    label.textContent = `الصف ${row} · ${full_name}`;
+    const select = document.createElement("select");
+    select.dataset.importRow = row;
+    select.required = true;
+    select.add(new Option("اختر الطالب", ""));
+    select.add(new Option("إضافة طالب جديد", "new"));
+    const students = [...state.students].sort((first, second) =>
+      Number(suggested.includes(second.id)) - Number(suggested.includes(first.id)));
+    for (const student of students) {
+      const hint = suggested.includes(student.id) ? " · اسم قريب" : "";
+      const archived = student.archived ? " · مؤرشف" : "";
+      select.add(new Option(student.name + archived + hint, student.id));
+    }
+    select.value = selected[row] || "";
+    label.append(select);
+    section.append(label);
+  }
+}
+$("student-import-file").onchange = () => showImportReview([], {});
+
 $("student-import-form").onsubmit = async (event) => {
   event.preventDefault();
   if (busy || !ready || state.is_admin !== true) return;
@@ -1513,12 +1545,17 @@ $("student-import-form").onsubmit = async (event) => {
       text += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
     }
     if (!ready || circle !== state.circle_id) return;
-    const payload = { action: "import_student_profiles", workbook: btoa(text) };
+    const overrides = Object.fromEntries(
+      Array.from($("student-import-review").querySelectorAll("select"), (select) =>
+        [select.dataset.importRow, select.value]),
+    );
+    const payload = { action: "import_student_profiles", workbook: btoa(text), overrides };
     const response = await act({ ...payload, preview: true });
     if (!response) return;
     const summary = response.batch_result;
     if (summary.ambiguous_rows.length) {
-      error("راجع الأسماء في صفوف Excel التالية: " + summary.ambiguous_rows.join("، "));
+      showImportReview(summary.review, overrides);
+      error("راجع مطابقة الأسماء قبل الحفظ.");
       return;
     }
     const confirmed = await confirmAction({
@@ -1529,9 +1566,11 @@ $("student-import-form").onsubmit = async (event) => {
     if (!confirmed || circle !== state.circle_id) return;
     const saved = await act(payload);
     if (saved?.batch_result?.ambiguous_rows.length) {
+      showImportReview(saved.batch_result.review, overrides);
       error("تغيّرت مطابقة الأسماء. عاين الملف مرة ثانية.");
     } else if (saved) {
       input.value = "";
+      showImportReview([], {});
       $("student-directory-message").textContent =
         `تم استيراد بيانات ${saved.batch_result.saved_profiles} طالب.`;
     }
@@ -1773,6 +1812,8 @@ $("active-circle").onchange = async (event) => {
     return;
   }
   const circle = event.target.value;
+  $("student-import-file").value = "";
+  showImportReview([], {});
   busy = true;
   $("app").setAttribute("inert", "");
   try {

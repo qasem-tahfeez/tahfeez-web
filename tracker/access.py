@@ -120,7 +120,7 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
     if action == "import_student_profiles":
         if not actor["admin"]:
             raise AccessError(403, "استيراد بيانات الطلاب متاح للمدير فقط.")
-        entries, summary = plan_student_import(selected, payload.get("workbook"))
+        entries, summary = plan_student_import(selected, payload.get("workbook"), payload.get("overrides"))
         if payload.get("preview") is True or summary["ambiguous_rows"]:
             return summary
         return {**summary, **save_profiles(selected, entries, allow_new=True)}

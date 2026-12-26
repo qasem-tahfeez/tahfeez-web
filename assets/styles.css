@@ -1646,3 +1646,12 @@ header nav button[aria-pressed="true"] {
 .student-directory .student-tools {
   flex-wrap: wrap;
 }
+
+#student-import-review label {
+  display: grid;
+  gap: 5px;
+  padding-block: 5px;
+}
+#student-import-review select {
+  width: 100%;
+}

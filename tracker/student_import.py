@@ -117,13 +117,19 @@ def ordered_tokens(short, long):
     return all(any(token == candidate for candidate in remaining) for token in short)
 
 
-def plan_student_import(circle, workbook):
+def plan_student_import(circle, workbook, overrides=None):
+    overrides = {} if overrides is None else overrides
+    if not isinstance(overrides, dict) or any(
+        not isinstance(key, str) or not key.isdecimal() or not isinstance(value, str)
+        for key, value in overrides.items()
+    ):
+        raise ValueError("اختيارات ربط الطلاب غير صحيحة.")
     existing = [(student, normalized(student.get("profile", {}).get("full_name", student["name"])),
                  normalized(student["name"])) for student in circle["students"]]
-    entries = []
+    by_id = {student["id"]: student for student, _, _ in existing}
+    entries, review = [], []
     matched = 0
-    ambiguous = []
-    seen = set()
+    used_ids, used_names = set(), set()
     for row, profile in parse_student_rows(workbook):
         full_name = profile["full_name"]
         tokens = normalized(full_name)
@@ -134,30 +140,44 @@ def plan_student_import(circle, workbook):
             and short[-1] == tokens[-1] and ordered_tokens(short, tokens)
         ]
         candidates = exact or compatible
-        if len(candidates) == 1:
-            identifier = candidates[0]["id"]
-            if identifier in seen:
-                ambiguous.append(row)
-                continue
-            seen.add(identifier)
-            matched += 1
-            entries.append({"id": identifier, "profile": profile})
-        elif len(candidates) > 1 or looks_like_existing(tokens, existing) or tokens in seen:
-            ambiguous.append(row)
+        related = candidates or similar_students(tokens, existing)
+        override = overrides.get(str(row))
+        if override and override != "new" and override not in by_id:
+            raise ValueError(f"الطالب المختار في الصف {row} غير موجود في هذه الحلقة.")
+
+        if override == "new":
+            student = None
+        elif override:
+            student = by_id[override]
         else:
-            seen.add(tokens)
+            student = candidates[0] if len(candidates) == 1 else None
+
+        if student is not None and student["id"] not in used_ids:
+            used_ids.add(student["id"])
+            matched += 1
+            entries.append({"id": student["id"], "profile": profile})
+        elif student is None and tokens not in used_names and (not related or override == "new" and not exact):
+            used_names.add(tokens)
             entries.append({"name": full_name, "profile": profile})
-    return entries, {"matched": matched, "new_students": len(entries)-matched, "ambiguous_rows": ambiguous}
+        else:
+            review.append({"row": row, "full_name": full_name,
+                           "suggested": [item["id"] for item in related]})
+    summary = {"matched": matched, "new_students": len(entries)-matched,
+               "ambiguous_rows": [item["row"] for item in review]}
+    if review:
+        summary["review"] = review
+    return entries, summary
 
 
-def looks_like_existing(tokens, existing):
+def similar_students(tokens, existing):
+    matches = []
     if len(tokens) < 2:
-        return False
-    for _, _, short in existing:
+        return matches
+    for student, _, short in existing:
         if len(short) < 2:
             continue
         first = SequenceMatcher(None, tokens[0], short[0]).ratio()
         last = SequenceMatcher(None, tokens[-1], short[-1]).ratio()
         if (first == 1 and last >= 0.55) or (last == 1 and first >= 0.65):
-            return True
-    return False
+            matches.append(student)
+    return matches
