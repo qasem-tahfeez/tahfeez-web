@@ -710,14 +710,21 @@ $("student-matches").onclick = (event) =>
   jumpToMatch(
     event.target.closest("[data-student-match]")?.dataset.studentMatch,
   );
-function dayAttendanceText(day, present, absentees) {
+function dayAttendanceText(day, students) {
+  const namesFor = (status) => students
+    .filter(({ id }) => attendanceFor(day, id) === status)
+    .map(({ name }) => name);
+  const present = namesFor("present").length;
+  const absentees = [
+    ...namesFor("absent"),
+    ...namesFor("excused").map((name) => `${name} (مأذون)`),
+  ];
   const [, month, date] = iso(day).split("-");
   return [
     `اليوم: ${DAYS[dayIndex(day)]} ${date}-${month}`,
     `الحضور: ${present}`,
-    `الغياب: ${absentees.length}`,
-    "",
-    absentees.length ? "أسماء الطلاب الغائبين:" : "لا يوجد طلاب غائبون.",
+    absentees.length ? `الغياب: ${absentees.length} :` : "الغياب: 0",
+    ...(absentees.length ? [] : ["لا يوجد طلاب غائبون."]),
     ...absentees.map((name) => `- ${name}`),
   ].join("\n");
 }
@@ -819,9 +826,7 @@ function openDayTools(batch) {
     if (!closed) {
       const field = $("day-summary-text");
       const copyStatus = $("day-summary-copy-status");
-      const present = students.filter(({ id }) => attendanceFor(selected, id) === "present");
-      const absentees = students.filter(({ id }) => attendanceFor(selected, id) === "absent");
-      field.value = dayAttendanceText(selected, present.length, absentees.map(({ name }) => name));
+      field.value = dayAttendanceText(selected, students);
       copyStatus.textContent = "";
       exportButton.onclick = () => {
         exportEditor.hidden = false;
