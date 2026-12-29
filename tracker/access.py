@@ -9,7 +9,8 @@ from uuid import uuid4
 
 from .schedule import MISSED_ATTENDANCE_STATUSES, recitation_assignment_due, without_closed_days
 from .student_profiles import save_profiles, without_archived_activity
-from .quran_metadata import PAGE_STARTS, SURAHS
+from .quran_metadata import SURAHS
+from .mushaf_shares import PAGE_STARTS
 from .recitation_ranges import recitation_ranges
 from .student_import import plan_student_import
 

@@ -59,8 +59,7 @@ export function chooseAyahRange(surahs, pages) {
       const select = document.createElement("select");
       select.dataset.page = page;
       select.setAttribute("aria-label", label.textContent);
-      select.required = true;
-      select.add(new Option("اختر الكسر", ""));
+      select.add(new Option("تلقائي حسب الأسطر", ""));
       for (const [fraction, name] of FRACTIONS) select.add(new Option(name, fraction));
       select.value = previous.get(page) ?? "";
       label.append(select);
@@ -89,7 +88,7 @@ export function chooseAyahRange(surahs, pages) {
       const range = first === last
         ? `سورة ${surahs[first][1]} (${a}–${b})`
         : `من سورة ${surahs[first][1]} (${a}) إلى سورة ${surahs[last][1]} (${b})`;
-      const fractions = Array.from(partial.querySelectorAll("select"), (select) => `ص ${select.dataset.page}=${select.value}`);
+      const fractions = [...partial.querySelectorAll("select")].filter(select => select.value).map((select) => `ص ${select.dataset.page}=${select.value}`);
       resolve(`${label}: ${range}${fractions.length ? " [" + fractions.join(" + ") + "]" : ""}`);
     }, { once: true });
     dialog.showModal();

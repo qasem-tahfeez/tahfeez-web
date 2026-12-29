@@ -3,6 +3,7 @@
 import re
 
 from .quran_metadata import SURAHS
+from .typed_recitation import surah_key
 from .schedule import without_closed_days
 from .recitation_ranges import confirmed_recitations, monthly_page_progress
 from .student_profiles import active_students
@@ -22,6 +23,8 @@ PAGE_FRACTIONS = {2: "⅙", 3: "¼", 4: "⅓", 6: "½", 8: "⅔", 9: "¾", 10: "
 def page_amount(units):
     if units is None:
         return None
+    if units == 0:
+        return "أقل من 1/12"
     whole, remainder = divmod(units, 12)
     if not remainder:
         return str(whole)
@@ -71,11 +74,6 @@ def highest_achievements(students, progress):
         review = f" + {pages_phrase(reviewed)} مراجعة" if reviewed else ""
         lines.append(f"{medals[rank]} {name} — {pages_phrase(memorized)} حفظ{review}.")
     return lines
-
-
-def surah_key(name):
-    name = re.sub(r"[\u064b-\u065f\u0670ـ]", "", name)
-    return " ".join(name.translate(str.maketrans("أإآٱى", "ااااي")).split())
 
 
 SURAH_KEYS = {surah_key(name) for _, name, _ in SURAHS}

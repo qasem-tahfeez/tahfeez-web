@@ -1,5 +1,5 @@
-import { createRecitationView } from "./recitation.js?v=display-2";
-import { monthlyAyahCounts } from "./ayahs.js?v=2";
+import { createRecitationView } from "./recitation.js?v=lines-1";
+import { monthlyAyahCounts } from "./ayahs.js?v=lines-1";
 
 const DAYS = [
   "السبت",

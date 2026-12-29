@@ -1,11 +1,13 @@
-"""Extract explicitly selected Quran ranges and summarize confirmed recitation."""
+"""Read selected and typed Quran ranges and summarize confirmed recitation."""
 
 from bisect import bisect_right
 from dataclasses import dataclass
 from fractions import Fraction
 import re
 
-from .quran_metadata import PAGE_STARTS, SURAHS
+from .quran_metadata import PAGE_STARTS as LEGACY_STARTS, SURAHS
+from .mushaf_shares import PAGE_STARTS, SHARES
+from .typed_recitation import typed_ranges
 from .schedule import MISSED_ATTENDANCE_STATUSES
 
 
@@ -52,15 +54,15 @@ def surah_portions(start_surah, start, end_surah, end):
     return ((start_surah, start, start_limit), *middle, (end_surah, 1, end))
 
 
-def page_coverage(portions):
+def page_coverage(portions, starts=PAGE_STARTS):
     """Collect the covered ayahs by page, even when the surahs run backwards."""
     pages = {}
     for surah, begin, end in portions:
         first = SURAH_OFFSETS[surah] + begin
         last = SURAH_OFFSETS[surah] + end
-        for page in range(bisect_right(PAGE_STARTS, first), bisect_right(PAGE_STARTS, last) + 1):
-            lower = max(PAGE_STARTS[page-1], first)
-            upper = min(PAGE_STARTS[page]-1, last)
+        for page in range(bisect_right(starts, first), bisect_right(starts, last) + 1):
+            lower = max(starts[page-1], first)
+            upper = min(starts[page]-1, last)
             pages.setdefault(page, set()).update(range(lower, upper+1))
     return pages
 
@@ -98,6 +100,10 @@ def selected_portions(text, *, review=False):
         else:
             match = CROSS_RANGE.fullmatch(text_range)
             if not match:
+                for kind, bounds in typed_ranges(part, review):
+                    portions = surah_portions(*bounds)
+                    if portions:
+                        yield Selection(kind, portions, {})
                 continue
             label, first_name, begin, last_name, end = match.groups()
         if first_name not in SURAHS_BY_NAME or last_name not in SURAHS_BY_NAME:
@@ -157,30 +163,33 @@ def monthly_ayah_counts(state, month):
 
 
 def page_summary(selections):
-    covered, weights = {}, {}
+    # A repeated ayah contributes once. Keep explicit fractions on older records.
+    covered, manual = {}, {}
     for selection in selections:
-        for page, ayahs in page_coverage(selection.portions).items():
+        pages = page_coverage(selection.portions)
+        for page, ayahs in pages.items():
             covered.setdefault(page, set()).update(ayahs)
-            units = selection.fractions.get(page)
-            if units is None:
+        if not selection.fractions:
+            continue
+        legacy = page_coverage(selection.portions, LEGACY_STARTS)
+        for page, units in selection.fractions.items():
+            ayahs = pages.get(page) or legacy.get(page)
+            if not ayahs:
                 continue
             weight = Fraction(units, len(ayahs))
-            values = weights.setdefault(page, {})
             for ayah in ayahs:
-                values[ayah] = max(weight, values.get(ayah, 0))
+                manual[ayah] = max(weight, manual.get(ayah, 0))
 
-    total, incomplete = Fraction(), False
+    total = Fraction()
     for page, ayahs in covered.items():
         if len(ayahs) == page_size(page):
             total += 12
-            continue
-        values = weights.get(page, {})
-        total += min(12, sum(values.values()))
-        incomplete |= len(values) < len(ayahs)
+        else:
+            total += min(12, sum(manual.get(a, Fraction(12 * SHARES[a], 1000000)) for a in ayahs))
     rounded = int(total + Fraction(1, 2))
     return {
-        "units": rounded if rounded or not incomplete else None,
-        "incomplete": incomplete,
+        "units": rounded,
+        "incomplete": False,
         "first": selections[0].first,
         "last": selections[-1].last,
     }

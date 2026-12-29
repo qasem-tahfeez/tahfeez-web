@@ -1,4 +1,4 @@
-import { chooseAyahRange } from "./ayahs.js?v=2";
+import { chooseAyahRange } from "./ayahs.js?v=lines-1";
 
 // Recitation cards, drafts, and text sharing. The app owns the session and API.
 export function createRecitationView({
