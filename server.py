@@ -58,6 +58,8 @@ class Handler(CloudHandler):
     def send_static_file(self, path):
         name, content_type = STATIC_FILES[path]
         body = (ROOT / name).read_bytes()
+        if path == "/" and not os.environ.get("TAHFEEZ_PASSWORD"):
+            body = body.replace(b"<body>", b"<body data-local-auto-login>", 1)
         self.send_response(200)
         self.send_header("Content-Type", f"{content_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))

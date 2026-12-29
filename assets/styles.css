@@ -425,9 +425,19 @@ form button.primary {
   min-height: 44px;
 }
 .settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 13px 0;
-  justify-content: flex-start;
-  flex-wrap: wrap;
+}
+@media (max-width: 680px) {
+  .settings-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+#settings[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--green);
+  border-color: var(--green);
 }
 .settings-tabs [aria-pressed="true"] {
   background: var(--mint);
@@ -736,7 +746,7 @@ form button.primary {
   display: block;
   font-weight: 600;
 }
-.login-card input {
+#login-form input {
   margin: 5px 0 14px;
 }
 #login-error {
@@ -1172,8 +1182,8 @@ dialog {
   display: grid;
   gap: 7px;
 }
-.recitation-form input {
-  margin: 0 0 7px;
+.recitation-card .recitation-form input {
+  margin: 0;
 }
 .recitation-form button,
 .recitation-share button {
@@ -1253,7 +1263,7 @@ dialog {
 /* Shared navigation and the weekly workspace. */
 header nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 4px;
   gap: 3px;
   border-radius: 16px;
@@ -1572,6 +1582,18 @@ header nav button[aria-pressed="true"] {
   }
 }
 @media (max-width: 1119px) {
+  header .wrap {
+    flex-wrap: wrap;
+    padding-top: 8px;
+  }
+  header nav {
+    order: 3;
+    width: 100%;
+    margin-block: 0 8px;
+  }
+  header nav button {
+    text-align: center;
+  }
   #tracker-page {
     padding-top: 12px;
   }
@@ -1680,8 +1702,14 @@ header nav button[aria-pressed="true"] {
   margin-inline-start: 5px;
   color: var(--muted);
 }
-.recitation-form input {
-  margin-block-end: 0;
+.recitation-form > label {
+  font-weight: 600;
+}
+.recitation-form > label small {
+  font-weight: 400;
+}
+.recitation-form > .recitation-options {
+  margin-block: 4px;
 }
 .recitation-form .complete-assignment {
   justify-self: start;
@@ -1702,9 +1730,23 @@ header nav button[aria-pressed="true"] {
   gap: 6px;
   padding: 0 9px 9px;
 }
-.recitation-options-content .homework-control {
+.recitation-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-block-end: 8px;
+}
+.recitation-progress {
+  display: grid;
+  gap: 3px;
+  margin-inline-start: auto;
+  max-width: 100%;
+  font-size: 0.875rem;
+}
+.recitation-progress .homework-control {
   display: block;
-  margin-block-start: 4px;
 }
 #recitation-tools-form .repeat {
   min-height: 38px;

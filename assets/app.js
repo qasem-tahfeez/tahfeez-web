@@ -1,4 +1,4 @@
-import { createRecitationView } from "./recitation.js?v=recitation-tools-1";
+import { createRecitationView } from "./recitation.js?v=card-header-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=2";
 
 const DAYS = [
@@ -1114,7 +1114,7 @@ function render() {
   $("active-circle").value = state.circle_id;
   $("settings").hidden = !canManageCircle();
   $("logout").hidden = !authorization;
-  $("studentsTab").setAttribute("aria-pressed", rosterTab);
+  updateNavigation();
   $("students-page").hidden = !rosterTab;
   $("tracker-week").hidden = $("tracker-content").hidden = rosterTab;
   if (rosterTab) {
@@ -1127,9 +1127,6 @@ function render() {
     $("title").textContent = "الطلاب";
     $("hint").textContent = "";
     $("days").hidden = true;
-    for (const tab of ["todayTab", "weekTab", "recitationTab"]) {
-      $(tab).setAttribute("aria-pressed", false);
-    }
     renderRoster();
     $("roster").querySelectorAll("[data-history]").forEach((button) => {
       button.onclick = () => openHistory(button.dataset.history);
@@ -1162,9 +1159,6 @@ function render() {
   $("pending-only").setAttribute("aria-pressed", pendingOnly);
   $("week-date").value = iso(selected);
   $("range").textContent = format(s) + " – " + format(end);
-  $("todayTab").setAttribute("aria-pressed", !weekly && !recitation);
-  $("weekTab").setAttribute("aria-pressed", weekly);
-  $("recitationTab").setAttribute("aria-pressed", recitation);
   $("title").textContent = weekly
     ? "الترتيب الأسبوعي"
     : recitation
@@ -1249,8 +1243,19 @@ function render() {
     button.onclick = () => openHistory(button.dataset.history);
   });
 }
+function updateNavigation() {
+  const settingsOpen = !$("modal").hidden;
+  const inTracker = !settingsOpen && !rosterTab;
+  $("settings").setAttribute("aria-pressed", settingsOpen);
+  $("studentsTab").setAttribute("aria-pressed", !settingsOpen && rosterTab);
+  $("todayTab").setAttribute("aria-pressed", inTracker && !weekly && !recitation);
+  $("weekTab").setAttribute("aria-pressed", inTracker && weekly);
+  $("recitationTab").setAttribute("aria-pressed", inTracker && recitation);
+}
+
 function closeSettings() {
   $("modal").hidden = true;
+  updateNavigation();
   $("tracker-page").hidden = false;
 }
 function showSettingsTab(tab) {
@@ -1448,6 +1453,7 @@ function openSettings(tab) {
   showSettingsTab(!admin && ["circles", "accounts"].includes(tab) ? "evaluation" : tab || "evaluation");
   $("tracker-page").hidden = true;
   $("modal").hidden = false;
+  updateNavigation();
   $("modalTitle").setAttribute("tabindex", "-1");
   $("modalTitle").focus();
   window.scrollTo(0, 0);
@@ -1941,12 +1947,14 @@ $("login-form").onsubmit = async (event) => {
       ).join(""),
     );
   $("login-submit").disabled = true;
+  $("login-submit").textContent = "جارٍ تسجيل الدخول…";
   $("login-error").textContent = "";
   try {
     await loadState();
   } catch (failure) {
     $("login-error").textContent = failure.message || "تعذر تسجيل الدخول.";
   } finally {
+    $("login-submit").textContent = "دخول";
     $("login-submit").disabled = false;
   }
 };
@@ -1966,12 +1974,12 @@ const recitationView = createRecitationView({
   clearFeedback: (key) => cardSaves.delete(key),
 });
 
-document
-  .querySelectorAll("#app button, #app input")
-  .forEach((control) => (control.disabled = true));
-loadState().catch((failure) => {
-  if ($("login").hidden) {
-    error(failure.message);
-    $("status").textContent = "تعذر تحميل السجل";
+// Preserve password-free startup on the local server.
+if (document.body.hasAttribute("data-local-auto-login")) {
+  try {
+    await loadState();
+  } catch (failure) {
+    $("login-error").textContent = failure.message;
   }
-});
+}
+$("login-submit").disabled = false;
