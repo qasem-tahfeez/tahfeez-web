@@ -1936,3 +1936,76 @@ header nav button[aria-pressed="true"] {
   }
   @keyframes shimmer { to { background-position: 200% 0; } }
 }
+
+/* Phones: give the roster priority and keep secondary tools one tap away. */
+#mobile-tools { display: none; }
+@media (max-width: 600px) {
+  header .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand tools account" "nav nav nav";
+    gap: 4px;
+    padding-top: 4px;
+  }
+  header .brand { grid-area: brand; font-size: 16px; gap: 5px; }
+  header .brand svg { width: 30px; height: 34px; }
+  .header-actions { grid-area: tools; gap: 4px; }
+  .header-actions button span { display: none; }
+  .header-actions :is(#download, #settings), #logout {
+    width: 42px;
+    padding: 0;
+    border-radius: 12px;
+  }
+  #logout { grid-area: account; }
+  header nav { grid-area: nav; margin: 0 0 5px; padding: 2px; }
+  header nav button { min-height: 42px; padding: 3px 1px; }
+  #tracker-page { padding-top: 6px; }
+
+  /* The selected date is already shown in the day heading. */
+  #tracker-page:has(#days:not([hidden])) .scene { display: none; }
+  #tracker-page:has(#days:not([hidden])) .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  #tracker-page:has(#days:not([hidden])) :is(#title, #range, .circle-bar > span) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #tracker-page:has(#days:not([hidden])) .workspace-heading { margin: 0; min-width: 0; }
+  #tracker-page:has(#days:not([hidden])) .circle-bar { width: 100%; }
+  #tracker-page:has(#days:not([hidden])) .week { gap: 3px; }
+  #tracker-page:has(#days:not([hidden])) .week :is(button, .date) {
+    min-width: 40px;
+    justify-content: center;
+  }
+  .days { padding: 3px; margin-bottom: 6px; }
+  .day { line-height: 1.35; }
+  .day b { line-height: 23px; width: 23px; }
+  .tools { padding: 7px 10px 4px; }
+  .tools > div:first-child { width: 100%; justify-content: space-between; }
+  #heading { font-size: 14px; }
+  #progress { gap: 4px; font-size: 13px; }
+  #progress .progress { width: 48px; }
+  #filters { width: 100%; gap: 6px; }
+  #filters button { flex: 1 1 auto; min-height: 42px; padding: 6px; }
+  #mobile-tools { display: flex; gap: 4px; }
+  #mobile-tools[aria-expanded="true"] svg { transform: rotate(180deg); }
+  #mobile-tools.filtering, #mobile-tools[aria-expanded="true"] {
+    color: var(--green);
+    background: var(--mint);
+    border-color: var(--green);
+  }
+  #tracker-content:has(#mobile-tools:not([hidden])[aria-expanded="false"])
+    :is(#monthly-open, #day-review, #pending-only, #quick-filters) { display: none; }
+  #quick-filters { flex-wrap: wrap; padding: 4px 10px; gap: 4px; }
+  #quick-filters button { padding: 5px 9px; }
+  #student-search { padding: 5px 10px 7px; }
+  #student-search label { font-size: 14px; }
+  #student-query { min-height: 42px; padding-block: 6px; font-size: 16px; }
+}

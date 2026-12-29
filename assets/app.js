@@ -92,7 +92,10 @@ function statusFor(id) {
 function filterStudents(active, enabled) {
   const scope = saveKey(iso(selected), recitation ? "recitation" : "attendance");
   const bar = $("quick-filters");
-  if (scope !== filterScope || !enabled) statusFilter = "";
+  if (scope !== filterScope || !enabled) {
+    statusFilter = "";
+    $("mobile-tools").setAttribute("aria-expanded", "false");
+  }
   filterScope = scope;
   bar.hidden = !enabled;
   if (!enabled) return active;
@@ -111,6 +114,11 @@ function filterStudents(active, enabled) {
   bar.innerHTML = `<button aria-pressed="${!statusFilter}" data-state="">الكل <b>${active.length}</b></button>` + groups.join("");
   return active.filter(student => !statusFilter || statusFor(student.id) === statusFilter);
 }
+
+$("mobile-tools").onclick = ({ currentTarget }) => {
+  const open = currentTarget.getAttribute("aria-expanded") === "true";
+  currentTarget.setAttribute("aria-expanded", String(!open));
+};
 
 $("quick-filters").onclick = event => {
   const button = event.target.closest("button");
@@ -1255,6 +1263,13 @@ function render() {
   $("recitation-save-all").hidden = !recitation || !editable || !active.length;
   recitationView.refreshSaveAll();
   $("monthly-open").hidden = recitation;
+  const mobileTools = $("mobile-tools");
+  mobileTools.hidden = weekly || closed || emptyRecitation || !active.length;
+  const filtering = Boolean(statusFilter || (pendingOnly && scoredDay && !recitation));
+  mobileTools.querySelector("span").textContent = filtering
+    ? "تصفية مفعّلة"
+    : recitation ? "الفلاتر" : "تقارير وفلاتر";
+  mobileTools.classList.toggle("filtering", filtering);
   $("attendance-batch").hidden =
     weekly || recitation || !canEditDay(selected) || !dayOpen;
   $("day-review").hidden = weekly || recitation || closed || !active.length;

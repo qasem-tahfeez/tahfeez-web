@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=palette-3"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=display-2" />
+    <link rel="stylesheet" href="/assets/styles.css?v=phone-3" />
     <link rel="stylesheet" href="/assets/theme.css?v=palette-3" />
-    <script type="module" src="/assets/app.js?v=display-2"></script>
+    <script type="module" src="/assets/app.js?v=phone-3"></script>
   </head>
   <body>
     <section id="login">
@@ -108,7 +108,7 @@
             </button>
           </nav>
           <div class="header-actions">
-            <button id="download">
+            <button id="download" aria-label="تنزيل Excel" title="تنزيل Excel">
               <svg
                 width="20"
                 height="20"
@@ -122,9 +122,9 @@
               >
                 <path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5" />
               </svg>
-              تنزيل Excel
+              <span>تنزيل Excel</span>
             </button>
-            <button id="settings" hidden>
+            <button id="settings" aria-label="الإعدادات" title="الإعدادات" hidden>
               <svg
                 width="19"
                 height="19"
@@ -139,7 +139,7 @@
                 <circle cx="12" cy="6" r="2" />
                 <circle cx="16" cy="18" r="2" />
               </svg>
-              الإعدادات
+              <span>الإعدادات</span>
             </button>
           </div>
           <button
@@ -317,6 +317,10 @@
               <button id="recitation-export" hidden>استخراج</button>
               <button id="monthly-open">التقرير الشهري</button>
               <button id="attendance-batch" hidden>حضور جماعي</button>
+              <button id="mobile-tools" aria-expanded="false" aria-controls="monthly-open day-review pending-only quick-filters" hidden>
+                <span>تقارير وفلاتر</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
               <button id="day-review" hidden>ملخّص اليوم</button>
               <button id="first-pending" class="pending-jump" hidden>
                 التالي غير المقيّم
