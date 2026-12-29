@@ -27,6 +27,18 @@ class MonthlyPagesTest(unittest.TestCase):
         self.assertEqual(monthly_messages(sessions("البينة - التين - العلق"), "2026-12")
                          ["pages"]["a"]["new"], "2")
 
+    def test_attendance_counts_dates_not_students(self):
+        state = sessions()
+        state["students"].extend([{"id":"b","name":"ب"}, {"id":"c","archived":True}])
+        state["closed_days"] = {"2026-12-06": True}
+        state["attendance"] = {
+            "2026-12-01": {"a":"present","b":"absent"}, "2026-12-02": {"b":"excused"},
+            "2026-12-03": {"a":"absent"}, "2026-12-04": {}, "2026-12-05":{"c":"present"},
+            "2026-12-06": {"a":"present"}, "2026-11-30": {"a":"present"},
+        }
+        text = monthly_messages(state, "2026-12")["attendance"]
+        self.assertIn("عدد أيام الحضور المسجّلة خلال الشهر: 3", text)
+
     def test_overlap_and_review(self):
         state = sessions("البلد ١-١٠", "البلد (8-10)", "البلد من 11 إلى آخر السورة", "مراجعة(البلد)")
         self.assertEqual(monthly_ayah_counts(state, "2026-12")["a"], (20, 20))

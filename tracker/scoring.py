@@ -13,6 +13,17 @@ RECITATION_ITEMS = ["صلاة المغرب في المسجد", "الأدب وت�
 ATTENDANCE_LABELS = {"present": "حاضر", "absent": "غائب", "excused": "بعذر"}
 
 
+def attendance_day_count(state, month):
+    """Count distinct recorded dates, including days everyone was absent."""
+    active = {student["id"] for student in state["students"] if not student.get("archived")}
+    closed = state.get("closed_days", {})
+    return sum(
+        any(sid in active and status in ATTENDANCE_LABELS for sid, status in entries.items())
+        for day, entries in state.get("attendance", {}).items()
+        if day.startswith(month + "-") and day not in closed
+    )
+
+
 def initial_state():
     return {"students": [], "records": {}, "evaluation_enabled": False, "custom_criteria": True}
 

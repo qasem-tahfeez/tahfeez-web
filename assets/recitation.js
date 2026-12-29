@@ -441,43 +441,9 @@ export function createRecitationView({
     };
   });
 
-  function openRecitationHistory(student) {
-    const { state } = context();
-    const id = student.id;
-    const dates = new Set();
-    for (const source of [
-      state.recited,
-      state.homework,
-      state.notes,
-      state.recitation_due,
-    ]) {
-      for (const [date, entries] of Object.entries(source || {})) {
-        if (entries[id]) dates.add(date);
-      }
-    }
-    $("history-heading").textContent = "سجل تسميع " + student.name;
-    $("student-history").innerHTML =
-      [...dates]
-        .sort()
-        .reverse()
-        .map((date) => {
-          const values = recitationValues(date, id, null);
-          const dueWork = state.homework?.[date]?.[id];
-          const note = state.notes?.[date]?.[id];
-          return `<div class="history-day"><strong>${format(parse(date))}</strong>
-      ${values.recited ? `<p>ما تم تسميعه: ${esc(values.recited)}</p>` : ""}
-      ${values.required ? `<p>المطلوب للمرة القادمة: ${esc(values.required)}</p>` : ""}
-      ${homeworkMarkup(date, student, dueWork)}
-      ${note ? `<p>ملاحظة: ${esc(note)}</p>` : ""}
-    </div>`;
-        })
-        .join("") || '<p class="muted">ما في بيانات تسميع لهذا الطالب.</p>';
-    $("history-modal").showModal();
-  }
-
   return {
     render: renderRecitationEntries,
-    openHistory: openRecitationHistory,
+    progressLabels: HOMEWORK_STATUS,
     homeworkMarkup,
     refreshSaveAll: updateRecitationSaveAll,
     confirmSave(key) {

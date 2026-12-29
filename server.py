@@ -22,6 +22,7 @@ BOOK = STORAGE / "تقييم_الطلاب.xlsx"
 LOCK = Lock()
 STATIC_FILES = {
     "/": ("index.html", "text/html"),
+    "/assets/student-history.js": ("assets/student-history.js", "text/javascript"),
     "/assets/app.js": ("assets/app.js", "text/javascript"),
     "/assets/recitation.js": ("assets/recitation.js", "text/javascript"),
     "/assets/ayahs.js": ("assets/ayahs.js", "text/javascript"),

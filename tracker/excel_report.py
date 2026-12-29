@@ -12,7 +12,7 @@ from .student_profiles import PROFILE_COLUMNS, active_students, without_archived
 from .recitation_ranges import monthly_ayah_counts, monthly_page_progress
 from .schedule import DAYS, active_days, recorded_day_keys, week_offsets, week_start, without_closed_days
 from .scoring import (
-    ATTENDANCE_LABELS, ITEMS, RECITATION_ITEMS, criteria_for, daily_score, scoring_blocked,
+    ATTENDANCE_LABELS, attendance_day_count, ITEMS, RECITATION_ITEMS, criteria_for, daily_score, scoring_blocked,
 )
 
 
@@ -153,6 +153,7 @@ def monthly_workbook_bytes(state, month, circle_name):
                      *ayahs.get(sid, (None, None)),
                      *(round(value / 12, 4) if value is not None else None for value in page_units)])
     details = [["الحلقة", "الشهر"], [circle_name, month],
+               ["عدد أيام الحضور المسجّلة خلال الشهر", attendance_day_count(state, month)],
                ["النسبة تُحسب من النقاط المتاحة في الأيام التي سُجّل فيها تقييم للطالب."],
                ["إنجاز التسميع يحسب الآيات المقروءة دون تكرار لكل نوع. تُقدّر الصفحات بالأسطر وتُقرّب إلى 1/12 صفحة."]]
     return pack_workbook([("التقرير الشهري", rows, [30, 12, 12, 12, 14, 18, 22, 22, 20, 20, 22, 22]),

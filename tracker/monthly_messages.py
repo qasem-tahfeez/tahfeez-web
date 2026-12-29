@@ -5,6 +5,7 @@ import re
 from .quran_metadata import SURAHS
 from .typed_recitation import surah_key
 from .schedule import without_closed_days
+from .scoring import attendance_day_count
 from .recitation_ranges import confirmed_recitations, monthly_page_progress
 from .student_profiles import active_students
 
@@ -105,7 +106,7 @@ def legacy_recitation_description(heard):
 def monthly_messages(state, month):
     state = without_closed_days(state)
     period = "\\".join(reversed(month.split("-")))
-    attendance = [f"السلام عليكم ورحمة الله وبركاته....\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق حضور الطلاب خلال شهر {period}*، وذلك بهدف متابعة الالتزام بالحضور وتشجيع أبنائنا على المواظبة والاستمرار.\n\n*📋 الحضور والغياب المسجّل:*"]
+    attendance = [f"السلام عليكم ورحمة الله وبركاته....\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق حضور الطلاب خلال شهر {period}*، وذلك بهدف متابعة الالتزام بالحضور وتشجيع أبنائنا على المواظبة والاستمرار.\n\n*عدد أيام الحضور المسجّلة خلال الشهر: {attendance_day_count(state, month)}*\n\n*📋 الحضور والغياب المسجّل:*"]
     recitation = [f"السلام عليكم ورحمة الله وبركاته ...\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق إنجاز الطلاب خلال شهر {int(month[-2:])} في التسميع*، وذلك بهدف متابعة مستوى الحفظ وتشجيع أبنائنا على الاستمرار والاجتهاد.\n\n*إنجاز الطلاب:*"]
     regular, sessions = [], set()
     by_student = {}

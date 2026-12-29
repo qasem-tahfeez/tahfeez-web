@@ -1,4 +1,5 @@
-import { createRecitationView } from "./recitation.js?v=lines-1";
+import { showHistory } from "./student-history.js?v=1";
+import { createRecitationView } from "./recitation.js?v=history-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=lines-1";
 
 const DAYS = [
@@ -359,81 +360,13 @@ function attendanceControl(day, student, editable) {
 function openHistory(id) {
   const student = state.students.find((entry) => entry.id === id);
   if (!student) return;
-  if (recitation && !rosterTab) return recitationView.openHistory(student);
-  const weeks = new Map();
-  const sources = [
-    state.records,
-    state.notes,
-    state.attendance,
-    state.score_edits,
-    state.homework,
-    state.recited,
-  ];
-  for (const source of sources) {
-    for (const [date, entries] of Object.entries(source || {})) {
-      if (!Object.hasOwn(entries, id) || state.closed_days?.[date]) continue;
-      const startDate = iso(start(parse(date)));
-      if (!weeks.has(startDate)) weeks.set(startDate, new Set());
-      weeks.get(startDate).add(date);
-    }
-  }
-  $("history-heading").textContent = "سجل " + student.name;
-  const sortedWeeks = [...weeks.keys()].sort().reverse();
-  $("student-history").innerHTML =
-    sortedWeeks
-      .map((startDate, index) => {
-        const saturday = parse(startDate);
-        const offsets = displayedDays(saturday);
-        const maximum = offsets.reduce(
-          (sum, offset) => sum + criteriaFor(plus(saturday, offset)).length,
-          0,
-        );
-        let total = 0;
-        let evaluated = false;
-        const days = [...weeks.get(startDate)]
-          .sort()
-          .map((date) => {
-            const day = parse(date);
-            const score = dailyScore(day, id);
-            if (score !== undefined) {
-              total += score;
-              evaluated = true;
-            }
-            const note = state.notes?.[date]?.[id];
-            const homework = state.homework?.[date]?.[id];
-            const actual = state.recited?.[date]?.[id];
-            const edit = scoreEditText(state.score_edits?.[date]?.[id]);
-            const status =
-              ATTENDANCE[attendanceFor(day, id)] || "حضور غير مسجّل";
-            return `<div class="history-day"><strong>${DAYS[dayIndex(day)]} ${format(day)}</strong>
-        <p>${status}${evaluationEnabled() && criteriaFor(day).length ? " · " + (score === undefined ? "لم يُقيّم" : score + " / " + criteriaFor(day).length) : ""}</p>
-        ${actual ? `<p>ما تم تسميعه: ${esc(actual)}</p>` : ""}
-        ${recitationView.homeworkMarkup(date, student, homework)}
-        ${note ? `<p>ملاحظة التسميع: ${esc(note)}</p>` : ""}
-        ${edit ? `<small>${esc(edit)}</small>` : ""}</div>`;
-          })
-          .join("");
-        return `<details class="history-week" ${index === 0 ? "open" : ""}><summary>
-      ${format(saturday)} – ${format(plus(saturday, offsets.at(-1)))} · ${evaluated ? total + " / " + maximum + " نقطة" : "بلا نقاط مسجّلة"}
-    </summary>${days}</details>`;
-      })
-      .join("") ||
-    '<p class="muted">لا توجد تقييمات أو ملاحظات أو حضور لهذا الطالب بعد.</p>';
-  const trend = sortedWeeks.slice(0, 6).reverse().map(key => {
-    const saturday = parse(key);
-    const days = displayedDays(saturday).map(i => plus(saturday, i)).filter(day => !isClosed(day));
-    const scores = days.map(day => dailyScore(day, id)).filter(score => score !== undefined);
-    return {day: format(saturday), points: scores.length ? scores.reduce((a,b) => a+b, 0) : null};
+  showHistory(student, {
+    state, selected, iso, parse, format, start, plus, dayIndex, DAYS, ATTENDANCE,
+    criteriaFor, dailyScore, displayedDays, scoreEditText, esc, evaluationEnabled,
+    homeworkMarkup: recitationView.homeworkMarkup,
+    progressLabels: recitationView.progressLabels,
+    initialTab: recitation && !rosterTab ? 2 : 0,
   });
-  const peak = Math.max(1, ...trend.map(entry => entry.points || 0));
-  const dates = [...weeks.values()].flatMap(days => [...days]);
-  const counts = Object.entries(ATTENDANCE).map(([key,label]) =>
-    `${label} ${dates.filter(date => state.attendance?.[date]?.[id] === key).length}`);
-  if (dates.length) $("student-history").insertAdjacentHTML("afterbegin",
-    `<p>${counts.join(" · ")}</p>` + (trend.some(entry => entry.points !== null)
-      ? `<section class="trend"><strong>النقاط الأسبوعية</strong>${trend.map(entry =>
-        `<div><bdi>${entry.day}</bdi><progress max="${peak}" value="${entry.points || 0}"></progress>${entry.points ?? "—"}</div>`).join("")}</section>` : ""));
-  $("history-modal").showModal();
 }
 $("history-close").onclick = () => $("history-modal").close();
 function saveKey(date, id) {
@@ -561,9 +494,12 @@ function renderMonthlyReport() {
   const month = $("report-month").value;
   $("report-month-display").textContent = month ? month.split("-").reverse().join("\\") : "—";
   const rows = month ? monthlyRows(month) : [];
+  const recordedDays = Object.entries(state.attendance || {}).filter(([date, entries]) =>
+    date.startsWith(month + "-") && !state.closed_days?.[date] &&
+    rows.some(({student}) => ATTENDANCE[entries[student.id]])).length;
   const ayahs = monthlyAyahCounts(state.recitation_ranges, month);
   $("monthly-body").innerHTML = rows.length
-    ? `<div class="monthly-table" tabindex="0" aria-label="جدول التقرير الشهري"><table>
+    ? `<p>عدد أيام الحضور المسجّلة خلال الشهر: <b>${recordedDays}</b></p><div class="monthly-table" tabindex="0" aria-label="جدول التقرير الشهري"><table>
       <thead><tr><th>الطالب</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النقاط</th><th>نسبة النقاط</th><th>نسبة الحضور</th><th>آيات حفظ جديد</th><th>آيات مراجعة</th><th>صفحات حفظ</th><th>صفحات مراجعة</th></tr></thead>
       <tbody>${rows
         .map(
