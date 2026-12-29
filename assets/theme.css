@@ -25,184 +25,230 @@
   accent-color: var(--green);
 }
 
-/* Dark palette shared with Flutter. Light colors stay in styles.css. */
+.palette {
+  width: 32px;
+  height: 22px;
+  border: 1px solid #86968d;
+  border-radius: 6px;
+}
+.palette.light { background: linear-gradient(120deg, white 42%, #dff5e9 42% 72%, #11634e 72%); }
+.palette.night { background: linear-gradient(120deg, #15171d 42%, #343945 42% 72%, #bbc5ff 72%); }
+.palette.classic { background: linear-gradient(120deg, #102f27 42%, #285344 42% 72%, #ffcd73 72%); }
+
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --green: #bbc5ff;
+  --gray: #c2c6d3;
+  --mint: #323957;
+  --line: #565e70;
+  --theme-bg: #13151b;
+  --theme-surface: #1d2029;
+  --theme-panel: #262b36;
+  --theme-field: #181b23;
+  --theme-text: #f1f3fb;
+  --theme-on-accent: #182047;
+  --theme-error: #ffb5af;
+  --theme-error-bg: #48292e;
+  --theme-hero: #191e31;
+  --theme-hover: #d5dcff;
+}
+[data-theme="night"] .hero .scene { filter: grayscale(1) sepia(.3) hue-rotate(192deg); }
+[data-theme="night"] #notice:not([data-tone="error"]) { background: #343e67; }
+[data-theme="night"] .checked svg { color: var(--theme-on-accent); }
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   --green: #ffcd73;
   --gray: #c1d0bd;
   --mint: #394e33;
   --line: #5a7c6c;
+  --theme-hero: #0a271f;
+  --theme-hover: #ffe1a4;
   --theme-bg: #102f27;
   --theme-surface: #1a3d32;
   --theme-panel: #20483a;
   --theme-field: #193a30;
   --theme-text: #fff8e5;
-  --theme-on-gold: #263218;
+  --theme-on-accent: #263218;
   --theme-error: #ffb5a8;
   --theme-error-bg: #4d2c27;
 }
 
-[data-theme="dark"] body {
+:is([data-theme="dark"], [data-theme="night"]) body {
   background: var(--theme-bg);
   color: var(--theme-text);
 }
-[data-theme="dark"] :is(button, input, textarea, select) {
+:is([data-theme="dark"], [data-theme="night"]) :is(button, input, textarea, select) {
   background: var(--theme-field);
   color: inherit;
 }
-[data-theme="dark"] :is(select, textarea) {
+:is([data-theme="dark"], [data-theme="night"]) :is(select, textarea) {
   border-color: var(--line);
 }
-[data-theme="dark"] input::placeholder,
-[data-theme="dark"] textarea::placeholder {
+:is([data-theme="dark"], [data-theme="night"]) input::placeholder,
+:is([data-theme="dark"], [data-theme="night"]) textarea::placeholder {
   color: var(--gray);
 }
-[data-theme="dark"] :is(input[type="checkbox"], input[type="radio"]) {
+:is([data-theme="dark"], [data-theme="night"]) :is(input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--green);
 }
-[data-theme="dark"] button:hover {
+:is([data-theme="dark"], [data-theme="night"]) button:hover {
   background: var(--theme-panel);
 }
-[data-theme="dark"] :is(.plain, .day:not(.active)) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.plain, .day:not(.active)) {
   background: transparent;
 }
-[data-theme="dark"] .student-link {
+:is([data-theme="dark"], [data-theme="night"]) .student-link {
   color: var(--green);
 }
-[data-theme="dark"] :is(.primary, .active, .checked, .header-actions #download) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.primary, .active, .checked, .header-actions #download) {
   background: var(--green);
-  color: var(--theme-on-gold);
+  color: var(--theme-on-accent);
   border-color: var(--green);
 }
-[data-theme="dark"] :is(.primary, .active, .checked, .header-actions #download):hover {
-  background: #ffe1a4;
+:is([data-theme="dark"], [data-theme="night"]) :is(.primary, .active, .checked, .header-actions #download):hover {
+  background: var(--theme-hover);
 }
-[data-theme="dark"] :is(.check:not(.checked), .recitation-form input, .homework-control) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.check:not(.checked), .recitation-form input, .homework-control) {
   border-color: var(--line);
 }
-[data-theme="dark"] :is(header, .panel, .days, dialog, .login-card, .undo-banner) {
+:is([data-theme="dark"], [data-theme="night"]) :is(header, .panel, .days, dialog, .login-card, .undo-banner) {
   background: var(--theme-surface);
   border-color: var(--line);
 }
-[data-theme="dark"] .brand svg path:first-child {
+:is([data-theme="dark"], [data-theme="night"]) .brand svg path:first-child {
   fill: var(--green);
 }
-[data-theme="dark"] header nav {
+:is([data-theme="dark"], [data-theme="night"]) header nav {
   background: var(--theme-field);
 }
-[data-theme="dark"] header nav button:not([aria-pressed="true"]) {
+:is([data-theme="dark"], [data-theme="night"]) header nav button:not([aria-pressed="true"]) {
   background: transparent;
   color: var(--gray);
 }
-[data-theme="dark"] header nav button:not([aria-pressed="true"]):hover {
+:is([data-theme="dark"], [data-theme="night"]) header nav button:not([aria-pressed="true"]):hover {
   background: var(--theme-panel);
 }
-[data-theme="dark"] header nav button[aria-pressed="true"] {
+:is([data-theme="dark"], [data-theme="night"]) header nav button[aria-pressed="true"] {
   background: var(--mint);
   color: var(--green);
   box-shadow: inset 0 0 0 1px var(--green);
 }
-[data-theme="dark"] :is(header .brand, .header-actions) {
+:is([data-theme="dark"], [data-theme="night"]) :is(header .brand, .header-actions) {
   border-color: var(--line);
 }
-[data-theme="dark"] .hero {
-  background: linear-gradient(105deg, var(--theme-panel), #0a271f 75%);
+:is([data-theme="dark"], [data-theme="night"]) .hero {
+  background: linear-gradient(105deg, var(--theme-panel), var(--theme-hero) 75%);
   color: var(--theme-text);
 }
-[data-theme="dark"] .hero .scene {
+:is([data-theme="dark"], [data-theme="night"]) .hero .scene {
   opacity: .38;
 }
-[data-theme="dark"] .hero :is(.date, .week button) {
+:is([data-theme="dark"], [data-theme="night"]) .hero :is(.date, .week button) {
   background: #ffffff0d;
   color: var(--theme-text);
   border-color: var(--line);
 }
-[data-theme="dark"] .workspace-heading :is(select, .circle-bar > span) {
+:is([data-theme="dark"], [data-theme="night"]) .workspace-heading :is(select, .circle-bar > span) {
   background: transparent;
   color: var(--theme-text);
 }
-[data-theme="dark"] .workspace-heading select option {
+:is([data-theme="dark"], [data-theme="night"]) .workspace-heading select option {
   background: var(--theme-surface);
   color: var(--theme-text);
   color-scheme: dark;
 }
-[data-theme="dark"] :is(.tools, th, .history-day, .recitation-card, #weekly td:first-child) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.tools, th, .history-day, .recitation-card, #weekly td:first-child) {
   background: var(--theme-panel);
   color: var(--theme-text);
 }
-[data-theme="dark"] :is(th, td, .recitation-card) {
+:is([data-theme="dark"], [data-theme="night"]) :is(th, td, .recitation-card) {
   border-color: var(--line);
 }
-[data-theme="dark"] :is(.day b, .avatar, .rank, .score, .recitation-remainder button) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.day b, .rank, .score, .recitation-remainder button) {
   background: var(--mint);
   color: var(--green);
 }
-[data-theme="dark"] .day.active b {
-  background: var(--theme-on-gold);
+:is([data-theme="dark"], [data-theme="night"]) .day.active b {
+  background: var(--theme-on-accent);
   color: var(--green);
 }
-[data-theme="dark"] .progress {
+:is([data-theme="dark"], [data-theme="night"]) .progress {
   background: var(--mint);
 }
-[data-theme="dark"] .progress i {
+:is([data-theme="dark"], [data-theme="night"]) .progress i {
   background: var(--green);
 }
-[data-theme="dark"] #login {
+:is([data-theme="dark"], [data-theme="night"]) #login {
   background: radial-gradient(ellipse at 80% 0%, var(--theme-panel), transparent 60%), var(--theme-bg);
 }
-[data-theme="dark"] :is(#error, .destructive-confirmation #confirmation-accept) {
+:is([data-theme="dark"], [data-theme="night"]) :is(#error, .destructive-confirmation #confirmation-accept) {
   background: var(--theme-error-bg);
   border-color: var(--theme-error);
   color: var(--theme-error);
 }
-[data-theme="dark"] :is(.danger, .edit-summary, #logout:hover) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.danger, .edit-summary, #logout:hover) {
   color: var(--theme-error);
 }
-[data-theme="dark"] #logout:hover {
+:is([data-theme="dark"], [data-theme="night"]) #logout:hover {
   background: var(--theme-error-bg);
 }
-[data-theme="dark"] :is(.absence-alert, .repeated-homework, #batch-day-closed) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.absence-alert, .repeated-homework, #batch-day-closed) {
   background: var(--mint);
   border-color: var(--green);
   color: var(--green);
 }
-[data-theme="dark"] #batch-day-closed:hover {
-  background: #445d39;
+:is([data-theme="dark"], [data-theme="night"]) #batch-day-closed:hover {
+  background: var(--theme-panel);
 }
-[data-theme="dark"] :is(.attendance-select, .recitation-form input, .homework-control) {
+:is([data-theme="dark"], [data-theme="night"]) :is(.attendance-select, .recitation-form input, .homework-control) {
   background: var(--theme-field);
   color: var(--theme-text);
 }
 
 @media (min-width: 1120px) {
-  [data-theme="dark"] #app > header {
+  :is([data-theme="dark"], [data-theme="night"]) #app > header {
     background: linear-gradient(165deg, var(--theme-panel), var(--theme-surface) 55%, var(--theme-bg));
   }
 }
 @media (hover: hover) and (min-width: 851px) {
-  [data-theme="dark"] #daily tbody tr:is(:hover, :focus-within) {
+  :is([data-theme="dark"], [data-theme="night"]) #daily tbody tr:is(:hover, :focus-within) {
     background: var(--theme-panel);
   }
 }
 @media (max-width: 850px) {
-  [data-theme="dark"] #daily tbody {
+  :is([data-theme="dark"], [data-theme="night"]) #daily tbody {
     background: var(--theme-bg);
   }
-  [data-theme="dark"] #daily tr {
+  :is([data-theme="dark"], [data-theme="night"]) #daily tr {
     background: var(--theme-surface);
     border-inline-start-color: var(--green);
   }
-  [data-theme="dark"] #daily tr .name {
+  :is([data-theme="dark"], [data-theme="night"]) #daily tr .name {
     color: var(--theme-text);
   }
-  [data-theme="dark"] .attendance-buttons [aria-pressed="true"] {
+  :is([data-theme="dark"], [data-theme="night"]) .attendance-buttons [aria-pressed="true"] {
     background: var(--mint);
     border-color: var(--green);
     color: var(--green);
   }
-  [data-theme="dark"] .attendance-buttons [data-value="absent"][aria-pressed="true"] {
+  :is([data-theme="dark"], [data-theme="night"]) .attendance-buttons [data-value="absent"][aria-pressed="true"] {
     background: var(--theme-error-bg);
     border-color: var(--theme-error);
     color: var(--theme-error);
   }
+}
+
+:root[data-theme] .settings-tabs button[aria-pressed="true"],
+:root[data-theme] #settings[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--green);
+  border-color: var(--green);
+}
+:root[data-theme] .settings-tabs button:not([aria-pressed="true"]),
+:root[data-theme] .dialog-close {
+  color: var(--theme-text);
+}
+:root[data-theme] .recitation-card[data-state]:not([data-state=""]) {
+  border-inline-start-color: var(--tone);
 }

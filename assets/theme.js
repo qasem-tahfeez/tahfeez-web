@@ -3,7 +3,8 @@
   const root = document.documentElement;
 
   function apply(theme) {
-    if (theme === "dark") root.dataset.theme = "dark";
+    // "dark" is the original green theme saved by earlier versions.
+    if (theme === "dark" || theme === "night") root.dataset.theme = theme;
     else delete root.dataset.theme;
   }
 
@@ -33,7 +34,7 @@
         return;
       }
       const theme = target.value;
-      if (theme !== "light" && theme !== "dark") return;
+      if (!["light", "dark", "night"].includes(theme)) return;
       apply(theme);
       try {
         localStorage.setItem(storageKey, theme);
