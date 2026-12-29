@@ -1,4 +1,4 @@
-import { createRecitationView } from "./recitation.js?v=card-header-1";
+import { createRecitationView } from "./recitation.js?v=display-2";
 import { monthlyAyahCounts } from "./ayahs.js?v=2";
 
 const DAYS = [
@@ -69,9 +69,66 @@ let rosterTab = false;
 let weekly = false,
   ready = false;
 let pendingOnly = false;
+let statusFilter = "";
+let filterScope;
+let noticeTimer;
+
+function notifyUser(message, tone = "success") {
+  const notice = $("notice");
+  clearTimeout(noticeTimer);
+  notice.textContent = message;
+  notice.dataset.tone = tone;
+  notice.hidden = false;
+  noticeTimer = setTimeout(() => notice.hidden = true, 2700);
+}
+
+function statusFor(id) {
+  const attendance = attendanceFor(selected, id);
+  if (!recitation) return attendance || "unknown";
+  if (scoringBlocked(selected, id)) return "away";
+  return state.homework_progress?.[iso(selected)]?.[id] || "unknown";
+}
+
+function filterStudents(active, enabled) {
+  const scope = saveKey(iso(selected), recitation ? "recitation" : "attendance");
+  const bar = $("quick-filters");
+  if (scope !== filterScope || !enabled) statusFilter = "";
+  filterScope = scope;
+  bar.hidden = !enabled;
+  if (!enabled) return active;
+  const labels = recitation
+    ? {done:"تم التسميع", partial:"جزئي", weak:"حفظ ضعيف", missed:"لم يسمع", away:"غياب", unknown:"غير مسجّل"}
+    : {...ATTENDANCE, unknown:"غير مسجّل"};
+  const counts = new Map();
+  for (const student of active) {
+    const value = statusFor(student.id);
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  const groups = Object.entries(labels).map(([value, label]) => {
+    const count = counts.get(value) || 0;
+    return `<button data-state="${value}" aria-pressed="${statusFilter === value}">${label} <b>${count}</b></button>`;
+  });
+  bar.innerHTML = `<button aria-pressed="${!statusFilter}" data-state="">الكل <b>${active.length}</b></button>` + groups.join("");
+  return active.filter(student => !statusFilter || statusFor(student.id) === statusFilter);
+}
+
+$("quick-filters").onclick = event => {
+  const button = event.target.closest("button");
+  if (!button || busy) return;
+  statusFilter = statusFilter === button.dataset.state ? "" : button.dataset.state;
+  pendingOnly = false;
+  render();
+};
+
+function avatar(student) {
+  const hue = [...student.id].reduce((n, char) => (n * 31 + char.codePointAt(0)) % 360, 0);
+  return `<span class="avatar" aria-hidden="true" style="--hue:${hue}">${esc(student.name[0])}</span>`;
+}
 let editingNote = null;
 let authorization = "";
 function showLogin(message = "") {
+  statusFilter = "";
+  $("notice").hidden = true;
   cardSaves.clear();
   recitationView.clear();
   clearUndo();
@@ -294,7 +351,7 @@ function attendanceControl(day, student, editable) {
 function openHistory(id) {
   const student = state.students.find((entry) => entry.id === id);
   if (!student) return;
-  if (recitation) return recitationView.openHistory(student);
+  if (recitation && !rosterTab) return recitationView.openHistory(student);
   const weeks = new Map();
   const sources = [
     state.records,
@@ -306,7 +363,7 @@ function openHistory(id) {
   ];
   for (const source of sources) {
     for (const [date, entries] of Object.entries(source || {})) {
-      if (!Object.hasOwn(entries, id)) continue;
+      if (!Object.hasOwn(entries, id) || state.closed_days?.[date]) continue;
       const startDate = iso(start(parse(date)));
       if (!weeks.has(startDate)) weeks.set(startDate, new Set());
       weeks.get(startDate).add(date);
@@ -354,6 +411,20 @@ function openHistory(id) {
       })
       .join("") ||
     '<p class="muted">لا توجد تقييمات أو ملاحظات أو حضور لهذا الطالب بعد.</p>';
+  const trend = sortedWeeks.slice(0, 6).reverse().map(key => {
+    const saturday = parse(key);
+    const days = displayedDays(saturday).map(i => plus(saturday, i)).filter(day => !isClosed(day));
+    const scores = days.map(day => dailyScore(day, id)).filter(score => score !== undefined);
+    return {day: format(saturday), points: scores.length ? scores.reduce((a,b) => a+b, 0) : null};
+  });
+  const peak = Math.max(1, ...trend.map(entry => entry.points || 0));
+  const dates = [...weeks.values()].flatMap(days => [...days]);
+  const counts = Object.entries(ATTENDANCE).map(([key,label]) =>
+    `${label} ${dates.filter(date => state.attendance?.[date]?.[id] === key).length}`);
+  if (dates.length) $("student-history").insertAdjacentHTML("afterbegin",
+    `<p>${counts.join(" · ")}</p>` + (trend.some(entry => entry.points !== null)
+      ? `<section class="trend"><strong>النقاط الأسبوعية</strong>${trend.map(entry =>
+        `<div><bdi>${entry.day}</bdi><progress max="${peak}" value="${entry.points || 0}"></progress>${entry.points ?? "—"}</div>`).join("")}</section>` : ""));
   $("history-modal").showModal();
 }
 $("history-close").onclick = () => $("history-modal").close();
@@ -387,7 +458,8 @@ function nextPendingStudent(id) {
 function focusPendingStudent(id) {
   const next = nextPendingStudent(id);
   const card = next && document.getElementById("card-" + next.id);
-  if (card) focusStudentCard(next.id);
+  if (next && !card) jumpToMatch(next.id);
+  else if (card) focusStudentCard(next.id);
 }
 function clearUndo() {
   clearTimeout(undoTimer);
@@ -611,6 +683,7 @@ function jumpToMatch(id) {
   if (!id || busy) return;
   $("student-query").value = "";
   pendingOnly = false;
+  statusFilter = "";
   render();
   focusStudentCard(id);
 }
@@ -767,6 +840,7 @@ function openDayTools(batch) {
         (button.onclick = () => {
           dialog.close();
           pendingOnly = false;
+          statusFilter = "";
           render();
           focusStudentCard(button.dataset.review);
         }),
@@ -839,7 +913,9 @@ async function act(payload) {
       recitationView.confirmSave(entryKey);
       cardSaves.set(entryKey, { phase: "saved" });
     }
+    if (payload.action === "save_homework_progress" && payload.status === "partial") statusFilter = "";
     offerUndo(data.batch_result?.undo);
+    if (!data.batch_result?.undo && $("undo-banner").hidden) notifyUser("تم الحفظ ✓");
     render();
     $("status").textContent = "تم الحفظ";
     return data;
@@ -859,6 +935,7 @@ async function act(payload) {
     else if (!$("modal").hidden) $("message").textContent = e.message;
     else error(e.message);
     $("status").textContent = "لم يُحفظ التغيير";
+    if (ready) notifyUser(e.message, "error");
   } finally {
     busy = false;
     document
@@ -906,7 +983,7 @@ function renderDailyTable({
           );
           const hideCriteria =
             blocked || (!attendanceFor(selected, st.id) && !bits && editable);
-          return `<tr id="card-${st.id}" tabindex="-1" aria-label="${name}" class="${hideCriteria ? "fold-criteria" : ""}"><td><div class="name row"><span class="avatar">${esc(st.name[0])}</span><button class="plain student-link" data-history="${st.id}">${name}</button></div></td>
+          return `<tr data-state="${attendanceFor(selected, st.id)}" id="card-${st.id}" tabindex="-1" aria-label="${name}" class="${hideCriteria ? "fold-criteria" : ""}"><td><div class="name row">${avatar(st)}<button class="plain student-link" data-history="${st.id}">${name}</button></div></td>
  ${items.map((item, j) => `<td class="criterion"><button class="check ${bits?.[j] ? "checked" : ""}" data-id="${st.id}" data-index="${j}" ${blocked || !editable ? "disabled data-score-blocked" : ""} aria-disabled="${blocked || !editable}" aria-label="${name}، ${esc(item)}" aria-pressed="${!!bits?.[j]}"><span aria-hidden="true">${bits?.[j] ? "✓" : '<span class="mobile">○</span>'}</span><span class="mobile">${esc(item)}</span></button></td>`).join("")}
  <td class="attendance-cell"><small class="mobile">الحضور</small>${attendanceControl(selected, st, editable)}</td>
  ${scoring ? `<td class="total">${score !== undefined ? `<span class="score" dir="ltr">${score} / ${items.length}</span>` : "<small>لم يُقيّم</small>"}<small class="card-save" id="save-${st.id}" role="status">${cardFeedback(cardSaves.get(saveKey(iso(selected), st.id)), st.id)}</small></td>` : ""}
@@ -919,7 +996,7 @@ function renderDailyTable({
         })
         .join("")}</tbody></table>`
     : hasStudents
-      ? '<div class="empty">لا يوجد طلاب بانتظار التقييم لهذا اليوم.</div>'
+      ? `<div class="empty">${statusFilter ? "لا يوجد طلاب بهذه الحالة." : "لا يوجد طلاب بانتظار التقييم لهذا اليوم."}</div>`
       : empty;
   $("daily").onclick = (event) => {
     const button = event.target.closest("button");
@@ -992,27 +1069,33 @@ function renderDailyTable({
   });
 }
 
+document.addEventListener("click", event => {
+  for (const menu of document.querySelectorAll(".student-menu[open]")) {
+    if (!menu.contains(event.target) || event.target.closest("button")) menu.open = false;
+  }
+});
 function renderRoster() {
   const active = state.students.filter((student) => !student.archived);
   const archived = state.students.filter((student) => student.archived);
+  $("roster-counts").textContent = `نشطون ${active.length} · مؤرشفون ${archived.length}`;
   $("roster").innerHTML = active.map((student) => `
     <div class="row between">
-      <button class="plain student-link" data-history="${student.id}">${esc(student.name)}</button>
-      <span class="student-tools">
+      <button class="plain student-link" data-history="${student.id}">${avatar(student)}${esc(student.name)}</button>
+      <details class="student-menu"><summary aria-label="إجراءات ${esc(student.name)}">⋮</summary><span class="student-tools">
         <button type="button" data-profile="${student.id}">البيانات</button>
         <button class="plain" type="button" data-archive="${student.id}">أرشفة</button>
-      </span>
+      </span></details>
     </div>`).join("") || '<p class="muted">لا يوجد طلاب نشطون.</p>';
   $("student-archive").hidden = !archived.length;
   $("student-archive-count").textContent = `(${archived.length})`;
   $("archived-roster").innerHTML = archived.map((student) => `
     <div class="row between">
-      <span>${esc(student.name)}</span>
-      <span class="student-tools">
+      <span class="row">${avatar(student)}${esc(student.name)}</span>
+      <details class="student-menu"><summary aria-label="إجراءات ${esc(student.name)}">⋮</summary><span class="student-tools">
         <button type="button" data-profile="${student.id}">البيانات</button>
         <button class="plain" type="button" data-restore="${student.id}">استعادة</button>
         <button class="plain danger" type="button" data-delete="${student.id}">حذف نهائي</button>
-      </span>
+      </span></details>
     </div>`).join("");
   $("students-page").querySelectorAll("[data-profile]").forEach((button) => {
     button.onclick = () => openStudentProfile(button.dataset.profile);
@@ -1042,7 +1125,7 @@ function renderRoster() {
   });
 }
 
-function renderWeeklyTable(saturday, offsets, empty) {
+function weeklyRows(saturday, offsets) {
   const rows = state.students
     .filter((student) => !student.archived)
     .map((st) => {
@@ -1073,8 +1156,27 @@ function renderWeeklyTable(saturday, offsets, empty) {
     last = row.total;
   });
 
+  return rows;
+}
+
+function renderWeeklyTable(saturday, offsets, empty) {
+  const rows = weeklyRows(saturday, offsets);
+  const previous = plus(saturday, -7);
+  const past = weeklyRows(previous, displayedDays(previous).filter(i => !isClosed(plus(previous, i))));
+  const ranks = new Map(past.map(row => [row.id, row.rank]));
+  const max = offsets.reduce((sum, i) => sum + criteriaFor(plus(saturday,i)).length, 0);
+  const podium = [1, 2, 3].map(rank => {
+    const leaders = rows.filter(row => row.rank === rank && row.total > 0);
+    if (!leaders.length) return "";
+    return `<div><strong>${["🥇","🥈","🥉"][rank-1]} ${leaders[0].total} نقطة</strong>${leaders.map(row => `<span>${esc(row.name)}</span>`).join("")}</div>`;
+  }).join("");
+  function movement(row) {
+    const prior = ranks.get(row.id);
+    if (!prior || !row.rank || prior === row.rank) return "";
+    return `<small title="مقارنة بالأسبوع الماضي">${prior > row.rank ? "↑" : "↓"} ${Math.abs(prior-row.rank)}</small>`;
+  }
   $("weekly").innerHTML = rows.length
-    ? `<table><thead><tr><th>اسم الطالب</th><th>الترتيب</th><th>المجموع</th>${offsets.map((i) => "<th>" + DAYS[i] + "</th>").join("")}</tr></thead><tbody>${rows.map((r) => `<tr><td><button class="plain student-link" data-history="${r.id}">${esc(r.name)}</button></td><td><b class="rank ${r.rank === 1 ? "gold" : ""}">${r.rank ?? "—"}</b></td><td><b>${r.evaluated ? r.total : "—"}</b></td>${r.scores.map((v) => "<td>" + (v ?? "—") + "</td>").join("")}</tr>`).join("")}</tbody></table>`
+    ? `${podium ? `<div class="podium">${podium}</div>` : '<p class="muted">لا توجد نقاط مكتسبة هذا الأسبوع.</p>'}<table><thead><tr><th>اسم الطالب</th><th>الترتيب</th><th>المجموع</th>${offsets.map((i) => "<th>" + DAYS[i] + "</th>").join("")}</tr></thead><tbody>${rows.map((r) => `<tr><td><button class="plain student-link" data-history="${r.id}">${esc(r.name)}</button></td><td><b class="rank ${r.rank === 1 ? "gold" : ""}">${r.rank ?? "—"}</b> ${movement(r)}</td><td>${r.evaluated && max ? `<bdi>${r.total} / ${max}</bdi><progress max="${max}" value="${r.total}"></progress>` : "—"}</td>${r.scores.map((v) => "<td>" + (v ?? "—") + "</td>").join("")}</tr>`).join("")}</tbody></table>`
     : empty;
 }
 
@@ -1139,14 +1241,15 @@ function render() {
   const done = eligible.filter(
     (student) => record(selected, student.id) !== null,
   ).length;
+  const filtered = filterStudents(active, !weekly && !closed && !emptyRecitation && active.length > 0);
   const visible =
     scoredDay && pendingOnly && dayOpen
       ? eligible.filter((student) => record(selected, student.id) === null)
-      : active;
+      : filtered;
   $("first-pending").hidden =
     !scoredDay || weekly || recitation || !pendingOnly || !editable || !visible.length;
   $("first-pending").onclick = () => focusPendingStudent(null);
-  $("student-search").hidden = weekly || emptyRecitation || !active.length;
+  $("student-search").hidden = weekly || closed || emptyRecitation || !active.length;
   updateStudentMatches();
   $("recitation-export").hidden = !recitation || emptyRecitation;
   $("recitation-save-all").hidden = !recitation || !editable || !active.length;
@@ -1222,9 +1325,9 @@ function render() {
   if (recitation) {
     $("daily").replaceChildren();
     recitationView.render(
-      emptyRecitation ? [] : active,
+      emptyRecitation ? [] : filtered,
       editable,
-      empty,
+      statusFilter ? '<div class="empty">لا يوجد طلاب بهذه الحالة.</div>' : empty,
     );
   } else {
     $("repeated-homework").hidden = true;
@@ -1238,7 +1341,7 @@ function render() {
       empty,
     });
   }
-  renderWeeklyTable(s, evaluationOffsets.filter(i => !isClosed(plus(s, i))), empty);
+  if (weekly) renderWeeklyTable(s, evaluationOffsets.filter(i => !isClosed(plus(s, i))), empty);
   document.querySelectorAll("[data-history]").forEach((button) => {
     button.onclick = () => openHistory(button.dataset.history);
   });
@@ -1537,6 +1640,9 @@ $("evaluation-form").onsubmit = async (event) => {
   }
 };
 $("settings").onclick = () => openSettings();
+$("appearance-settings").addEventListener("change", event => {
+  if (event.target.name === "density" && ready) render();
+});
 $("criteria-tab").onclick = () => showSettingsTab("criteria");
 $("circles-tab").onclick = () => showSettingsTab("circles");
 $("accounts-tab").onclick = () => showSettingsTab("accounts");
@@ -1819,6 +1925,7 @@ $("next-week").onclick = () => {
   render();
 };
 $("pending-only").onclick = () => {
+  statusFilter = "";
   pendingOnly = !pendingOnly;
   render();
 };
@@ -1946,6 +2053,7 @@ $("login-form").onsubmit = async (event) => {
         String.fromCharCode(byte),
       ).join(""),
     );
+  $("login-form").classList.add("loading");
   $("login-submit").disabled = true;
   $("login-submit").textContent = "جارٍ تسجيل الدخول…";
   $("login-error").textContent = "";
@@ -1954,6 +2062,7 @@ $("login-form").onsubmit = async (event) => {
   } catch (failure) {
     $("login-error").textContent = failure.message || "تعذر تسجيل الدخول.";
   } finally {
+    $("login-form").classList.remove("loading");
     $("login-submit").textContent = "دخول";
     $("login-submit").disabled = false;
   }

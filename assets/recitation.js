@@ -19,6 +19,7 @@ export function createRecitationView({
   const recitationDrafts = new Map();
   const recitationRemainders = new Map();
   const openOptions = new Set();
+  const folded = new Map();
 
   const HOMEWORK_STATUS = { done: "تم التسميع", missed: "لم يسمع", weak: "حفظ ضعيف", partial: "جزئي" };
   function homeworkStatus(date, id) {
@@ -214,12 +215,19 @@ export function createRecitationView({
           const canComplete = canMark && enabled("quick_complete");
           const canProgress = canMark && enabled("progress");
           const canPick = enabled("ayah_picker") && Boolean(state.quran_surahs?.length && state.quran_pages?.length);
-          return `<article id="recitation-card-${id}" class="recitation-card" tabindex="-1">
+          const collapsible = !draft && (saved.recited || saved.required || homeworkStatus(date, id));
+          const collapsed = collapsible && (folded.get(key) ?? document.documentElement.dataset.density === "compact");
+          return `<article id="recitation-card-${id}" class="recitation-card" data-state="${attendance === "excused" || attendance === "absent" ? "away" : esc(homeworkStatus(date, id))}" tabindex="-1">
       <div class="recitation-card-heading">
         <h3><button class="plain student-link" data-history="${id}">${esc(student.name)}</button></h3>
         ${canProgress ? progressControl(date, student) : ""}
       </div>
       ${homeworkMarkup(date, student, completed, { hidePending: true, hideStatus: canProgress })}
+      <div class="card-links">
+        ${collapsible ? `<button class="plain" data-fold aria-expanded="${!collapsed}">${collapsed ? "عرض التفاصيل" : "طيّ"}</button>` : ""}
+        ${students.length > 1 ? '<button class="plain" data-next-recitation>الطالب التالي ←</button>' : ""}
+      </div>
+      <div class="recitation-body" ${collapsed ? "hidden" : ""}>
       <form class="recitation-form" data-recitation-id="${id}">
         <label for="recited-${id}">ما تم تسميعه</label>
         <input id="recited-${id}" name="recited" maxlength="300" value="${esc(values.recited)}" ${active ? "" : "readonly"} />
@@ -233,6 +241,7 @@ export function createRecitationView({
         <small class="card-save" id="save-${id}" role="status">${feedbackMarkup(key, id) || (draft ? "تعديلات غير محفوظة" : "")}</small>
       </form>
       ${note ? `<small class="note-summary">${esc(note)}</small>` : ""}
+      </div>
     </article>`;
         })
         .join("") || empty;
@@ -272,6 +281,8 @@ export function createRecitationView({
         const changed =
           values.recited.trim() !== saved.recited ||
           values.required.trim() !== saved.required || completeAssignment;
+        const fold = form.closest("article").querySelector("[data-fold]");
+        if (fold) fold.hidden = changed;
         if (changed) recitationDrafts.set(key, values);
         else recitationDrafts.delete(key);
         clearFeedback(key);
@@ -325,6 +336,20 @@ export function createRecitationView({
     const { selected } = context();
     const button = event.target.closest("button");
     if (!button) return;
+    const card = button.closest("article");
+    if (button.hasAttribute("data-fold")) {
+      const body = card.querySelector(".recitation-body");
+      const key = saveKey(iso(selected), card.querySelector("form").dataset.recitationId);
+      body.hidden = !body.hidden;
+      folded.set(key, body.hidden);
+      button.setAttribute("aria-expanded", !body.hidden);
+      button.textContent = body.hidden ? "عرض التفاصيل" : "طيّ";
+    }
+    if (button.hasAttribute("data-next-recitation")) {
+      const next = card.nextElementSibling || card.parentElement.firstElementChild;
+      next.focus({ preventScroll: true });
+      next.scrollIntoView({ block: "start" });
+    }
     if (button.dataset.recitationNote) openNote(button.dataset.recitationNote);
     if (button.dataset.retry) {
       button.closest("form")?.requestSubmit();
@@ -355,6 +380,8 @@ export function createRecitationView({
       const assigned = context().state.homework?.[date]?.[id];
       const form = document.getElementById("recitation-card-" + id)?.querySelector("form");
       if (!form || !assigned) return;
+      const article = form.closest("article");
+      if (article.querySelector(".recitation-body").hidden) article.querySelector("[data-fold]").click();
       if (!form.elements.recited.value) form.elements.recited.value = assigned;
       if (!form.elements.required.value && !form.elements.required.readOnly) form.elements.required.value = assigned;
       form.elements.recited.dispatchEvent(new Event("input", { bubbles: true }));
@@ -453,11 +480,15 @@ export function createRecitationView({
     openHistory: openRecitationHistory,
     homeworkMarkup,
     refreshSaveAll: updateRecitationSaveAll,
-    confirmSave: (key) => recitationDrafts.delete(key),
+    confirmSave(key) {
+      recitationDrafts.delete(key);
+      folded.set(key, true);
+    },
     clear() {
       recitationDrafts.clear();
       recitationRemainders.clear();
       openOptions.clear();
+      folded.clear();
     },
   };
 }
