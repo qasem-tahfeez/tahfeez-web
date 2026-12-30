@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=palette-3"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=history-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=reports-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=palette-3" />
-    <script type="module" src="/assets/app.js?v=precision-1"></script>
+    <script type="module" src="/assets/app.js?v=reports-1"></script>
   </head>
   <body>
     <section id="login">
@@ -105,6 +105,11 @@
                 <circle cx="9" cy="7" r="4"/>
               </svg>
               الطلاب
+            </button>
+            <button id="reportsTab" hidden aria-pressed="false">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/>
+              </svg>تقارير
             </button>
           </nav>
           <div class="header-actions">
@@ -364,6 +369,7 @@
           <div id="daily"></div>
           <div id="weekly" hidden></div>
         </section>
+        <section id="reports-page" aria-label="تقارير الحلقة" hidden></section>
         <section id="students-page" class="panel student-directory" aria-label="الطلاب" hidden>
           <div class="row between student-directory-actions">
             <h2>بيانات الطلاب</h2>
@@ -715,6 +721,10 @@
             ><input id="account-can-score" type="checkbox" /> يستطيع تسجيل
             التقييمات والملاحظات</label
           >
+          <label class="row repeat">
+            <input id="account-can-reports" type="checkbox" checked />
+            يستطيع عرض التقارير وتنزيلها للحلقات المسموح بها
+          </label>
           <label class="row repeat"
             ><input id="account-enabled" type="checkbox" checked /> الحساب
             مفعّل</label

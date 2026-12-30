@@ -445,6 +445,7 @@ export function createRecitationView({
     "السلام عليكم  ورحمة الله وبركاته..\nأولياء الأمور الكرام، نرفق لكم المطلوب حفظه للطلاب خلال الأسبوع المقبل، وننوه إلى ضرورة أن يأتي الطالب يوم الحفظ حافظًا ومتمكنًا مما هو مطلوب منه.";
   $("recitation-export").onclick = () => {
     const { state, selected } = context();
+    if (!state.can_reports && !state.is_admin) return;
     const date = iso(selected);
     const next = nextRecitationDate(selected);
     const due = next && iso(next);

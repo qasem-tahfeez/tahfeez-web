@@ -1,5 +1,6 @@
+import { createReports } from "./reports.js?v=1";
 import { showHistory } from "./student-history.js?v=1";
-import { createRecitationView } from "./recitation.js?v=precision-1";
+import { createRecitationView } from "./recitation.js?v=reports-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=plain-1";
 
 const DAYS = [
@@ -67,6 +68,9 @@ function error(message) {
 
 let recitation = false;
 let rosterTab = false;
+let reportsTab = false;
+const canReport = () => state.is_admin === true || state.can_reports === true;
+const reports = createReports({ $, iso, parse, plus, start, esc, apiFetch, saveExcelFile, notifyUser });
 let weekly = false,
   ready = false;
 let pendingOnly = false;
@@ -142,6 +146,15 @@ function showLogin(message = "") {
   recitationView.clear();
   clearUndo();
   $("day-tools").close();
+  reportsTab = false;
+  reports.clear();
+  messageVersion++;
+  messageDrafts.clear();
+  $("recitation-share-actual").value = $("recitation-share-required").value = "";
+  $("day-tools-body")?.replaceChildren();
+  monthlyRequest = undefined;
+  $("monthly-body").replaceChildren();
+  $("monthly-message").value = "";
   ready = false;
   authorization = "";
   rosterTab = false;
@@ -525,7 +538,9 @@ function renderMonthlyReport() {
   });
 }
 $("monthly-open").onclick = () => {
-  $("report-month").value = iso(selected).slice(0, 7);
+  if (!canReport()) return;
+  $("report-month").value = $("monthly-open").dataset.month || iso(selected).slice(0, 7);
+  delete $("monthly-open").dataset.month;
   $("monthly-export-error").textContent = "";
   renderMonthlyReport();
   $("monthly-report").showModal();
@@ -666,6 +681,7 @@ function dayAttendanceText(day, students) {
 }
 
 function openDayTools(batch) {
+  if (!batch && !canReport()) return;
   const students = state.students.filter((student) => !student.archived);
   const date = iso(selected);
   const missingAttendance = students.filter(
@@ -1165,9 +1181,20 @@ function render() {
   $("active-circle").value = state.circle_id;
   $("settings").hidden = !canManageCircle();
   $("logout").hidden = !authorization;
+  if (!canReport()) reportsTab = false;
+  $("reportsTab").hidden = $("download").hidden = !canReport();
   updateNavigation();
+  $("reports-page").hidden = !reportsTab;
   $("students-page").hidden = !rosterTab;
-  $("tracker-week").hidden = $("tracker-content").hidden = rosterTab;
+  $("tracker-week").hidden = $("tracker-content").hidden = rosterTab || reportsTab;
+  if (reportsTab) {
+    $("title").textContent = "تقارير الحلقة";
+    $("hint").textContent = "";
+    $("days").hidden = true;
+    reports.open(state, selected);
+    return;
+  }
+  reports.clear();
   if (rosterTab) {
     const onboarding = state.needs_onboarding === true;
     $("student-directory-onboarding").hidden = !onboarding;
@@ -1175,6 +1202,7 @@ function render() {
     for (const id of ["add-form", "student-batch", "download-student-data", "roster"]) {
       $(id).hidden = onboarding;
     }
+    $("download-student-data").hidden = onboarding || !canReport();
     $("title").textContent = "الطلاب";
     $("hint").textContent = "";
     $("days").hidden = true;
@@ -1200,20 +1228,20 @@ function render() {
   $("first-pending").onclick = () => focusPendingStudent(null);
   $("student-search").hidden = weekly || closed || emptyRecitation || !active.length;
   updateStudentMatches();
-  $("recitation-export").hidden = !recitation || emptyRecitation;
+  $("recitation-export").hidden = !canReport() || !recitation || emptyRecitation;
   $("recitation-save-all").hidden = !recitation || !editable || !active.length;
   recitationView.refreshSaveAll();
-  $("monthly-open").hidden = recitation;
+  $("monthly-open").hidden = !canReport() || recitation;
   const mobileTools = $("mobile-tools");
   mobileTools.hidden = weekly || closed || emptyRecitation || !active.length;
   const filtering = Boolean(statusFilter || (pendingOnly && scoredDay && !recitation));
   mobileTools.querySelector("span").textContent = filtering
     ? "تصفية مفعّلة"
-    : recitation ? "الفلاتر" : "تقارير وفلاتر";
+    : recitation || !canReport() ? "الفلاتر" : "تقارير وفلاتر";
   mobileTools.classList.toggle("filtering", filtering);
   $("attendance-batch").hidden =
     weekly || recitation || !canEditDay(selected) || !dayOpen;
-  $("day-review").hidden = weekly || recitation || closed || !active.length;
+  $("day-review").hidden = !canReport() || weekly || recitation || closed || !active.length;
   $("pending-only").hidden = !scoredDay || weekly || recitation || !dayOpen;
   $("pending-only").setAttribute("aria-pressed", pendingOnly);
   $("week-date").value = iso(selected);
@@ -1304,7 +1332,8 @@ function render() {
 }
 function updateNavigation() {
   const settingsOpen = !$("modal").hidden;
-  const inTracker = !settingsOpen && !rosterTab;
+  const inTracker = !settingsOpen && !rosterTab && !reportsTab;
+  $("reportsTab").setAttribute("aria-pressed", !settingsOpen && reportsTab);
   $("settings").setAttribute("aria-pressed", settingsOpen);
   $("studentsTab").setAttribute("aria-pressed", !settingsOpen && rosterTab);
   $("todayTab").setAttribute("aria-pressed", inTracker && !weekly && !recitation);
@@ -1365,6 +1394,7 @@ function loadAccountEditor() {
     ? "كلمة مرور جديدة (اختياري)"
     : "كلمة المرور";
   $("account-enabled").checked = account?.enabled ?? true;
+  $("account-can-reports").checked = account?.can_reports ?? true;
   $("account-can-score").checked = account?.can_score ?? false;
   const choices = Object.entries(state.circles).map(([id, name]) => {
     const label = document.createElement("label");
@@ -1419,6 +1449,7 @@ $("account-form").onsubmit = async (event) => {
       circles,
       create: !$("account-edit").value,
       enabled: $("account-enabled").checked,
+      can_reports: $("account-can-reports").checked,
       can_score: $("account-can-score").checked,
     })
   ) {
@@ -1626,6 +1657,7 @@ $("criteria-form").onsubmit = async (event) => {
   }
 };
 $("weekTab").onclick = () => {
+  reportsTab = false;
   closeSettings();
   rosterTab = false;
   recitation = false;
@@ -1633,6 +1665,7 @@ $("weekTab").onclick = () => {
   render();
 };
 $("recitationTab").onclick = () => {
+  reportsTab = false;
   closeSettings();
   rosterTab = false;
   recitation = true;
@@ -1640,6 +1673,7 @@ $("recitationTab").onclick = () => {
   render();
 };
 $("todayTab").onclick = () => {
+  reportsTab = false;
   closeSettings();
   rosterTab = false;
   recitation = false;
@@ -1650,10 +1684,18 @@ function openRoster() {
   if (!ready || busy) return;
   closeSettings();
   $("student-directory-message").textContent = "";
+  reportsTab = false;
   rosterTab = true;
   render();
 }
 $("studentsTab").onclick = openRoster;
+$("reportsTab").onclick = () => {
+  if (!ready || busy || !canReport()) return;
+  closeSettings();
+  rosterTab = false;
+  reportsTab = true;
+  render();
+};
 $("student-directory-create-circle").onclick = () => openSettings("circles");
 
 function showImportReview(rows, selected) {
@@ -1909,6 +1951,7 @@ $("note-form").onsubmit = (event) => {
 };
 $("note-remove").onclick = () => saveNote("");
 $("download").onclick = () => {
+  if (!canReport()) return;
   $("export-range").textContent = $("range").textContent;
   $("export-error").textContent = "";
   $("export-modal").showModal();

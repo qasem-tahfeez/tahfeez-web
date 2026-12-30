@@ -7,7 +7,8 @@ import re
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlsplit
 
-from .access import AccessError, apply_access_action, authenticate, public_state, select_circle
+from .reports import build_report, report_excel
+from .access import reports_allowed, AccessError, apply_access_action, authenticate, public_state, select_circle
 from .excel_report import monthly_workbook_bytes, requested_month, requested_week, student_workbook_bytes, workbook_bytes
 from .student_profiles import read_profile
 from .monthly_messages import monthly_messages, recitation_preview
@@ -66,6 +67,11 @@ class CloudHandler(BaseHTTPRequestHandler):
     def visible_state(self, state):
         actor = self.actor(state)
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        if "report" in query or "month" in query:
+            self.require_reports(actor)
+        if "report" in query:
+            key, circle, allowed = select_circle(state, actor, self.requested_circle())
+            return build_report(circle, query, allowed[key])
         if "student_profile" in query:
             _, circle, _ = select_circle(state, actor, self.requested_circle())
             return read_profile(circle, query["student_profile"][0])
@@ -98,8 +104,18 @@ class CloudHandler(BaseHTTPRequestHandler):
             response["batch_result"] = result
         return response
 
+    @staticmethod
+    def require_reports(actor):
+        if not reports_allowed(actor):
+            raise AccessError(403, "عرض التقارير وتنزيلها غير متاح لهذا الحساب.")
+
     def create_download(self, state):
-        key, circle, allowed = select_circle(state, self.actor(state), self.requested_circle())
+        actor = self.actor(state)
+        self.require_reports(actor)
+        key, circle, allowed = select_circle(state, actor, self.requested_circle())
+        query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        if "report" in query:
+            return report_excel(build_report(circle, query, allowed[key]))
         if self.student_export():
             return student_workbook_bytes(circle)
         month = requested_month(self.path)

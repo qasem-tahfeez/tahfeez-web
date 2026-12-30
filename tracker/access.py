@@ -59,6 +59,7 @@ def authenticate(state, header, owner, secret):
         digest = password_digest(supplied, bytes.fromhex(account["salt"]))
         if compare_digest(digest, account["digest"]):
             return {"username": username.lower(), "admin": False,
+                    "can_reports": account.get("can_reports", True),
                     "can_score": account["can_score"], "circles": account["circles"]}
     raise AccessError(401, "بيانات الدخول غير صحيحة.")
 
@@ -78,8 +79,12 @@ def select_circle(state, actor, requested):
     return key, circle, allowed
 
 
+def reports_allowed(actor):
+    return actor["admin"] or actor.get("can_reports") is True
+
+
 def public_account(username, account):
-    return {"username": username, **{key: account[key] for key in ("enabled", "can_score", "circles")}}
+    return {"username": username, "can_reports": account.get("can_reports", True), **{key: account[key] for key in ("enabled", "can_score", "circles")}}
 
 
 def needs_onboarding(state):
@@ -105,6 +110,7 @@ def public_state(state, actor, requested):
                     links.setdefault(day, {})[student] = due
         response["recitation_due"] = links
     response.update(circle_id=key, circles=allowed, is_admin=actor["admin"], can_score=actor["can_score"])
+    response["can_reports"] = reports_allowed(actor)
     response["can_manage_circle"] = True
     response["recitation_tools"] = circle.get("recitation_tools", {})
     response["quran_surahs"] = SURAHS
@@ -209,6 +215,7 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
         credentials = {"salt": salt.hex(), "digest": password_digest(password, salt)}
     accounts[username] = {
         "salt": credentials["salt"], "digest": credentials["digest"],
+        "can_reports": payload.get("can_reports", (previous or {}).get("can_reports", True)) is True,
         "enabled": payload.get("enabled") is True,
         "can_score": payload.get("can_score") is True,
         "circles": list(dict.fromkeys(permissions)),
