@@ -49,13 +49,21 @@ def clean_profile(raw):
     if not isinstance(raw, dict):
         raise ValueError("بيانات الطالب غير صحيحة.")
     return {key: value for key, label, limit, _ in PROFILE_COLUMNS
-            if (value := validate_text(raw.get(key, ""), limit, label))}
+            if key != "status" and (value := validate_text(raw.get(key, ""), limit, label))}
+
+
+def current_profile(student):
+    """An imported status must never override the current roster membership."""
+    return {
+        **student.get("profile", {}),
+        "status": "طالب مؤرشف" if student.get("archived") else "فعال",
+    }
 
 
 def read_profile(circle, student_id):
     for student in circle["students"]:
         if student["id"] == student_id:
-            return {"profile": student.get("profile", {})}
+            return {"profile": current_profile(student)}
     raise ValueError("الطالب غير موجود في هذه الحلقة.")
 
 
