@@ -95,6 +95,8 @@ class Handler(CloudHandler):
             return
         try:
             payload = self.read_action()
+            if isinstance(payload, dict) and payload.get("action") == "preview_recitation":
+                return self.preview(load(), payload)
             with LOCK:
                 state = load()
                 response = self.change_state(state, payload)

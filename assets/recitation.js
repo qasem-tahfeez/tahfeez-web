@@ -3,6 +3,7 @@ import { chooseAyahRange } from "./ayahs.js?v=plain-1";
 // Recitation cards, drafts, and text sharing. The app owns the session and API.
 export function createRecitationView({
   $,
+  apiFetch,
   context,
   iso,
   parse,
@@ -193,6 +194,52 @@ export function createRecitationView({
       .join("");
   }
 
+  // Only preview edits and focused entries, never issue one request per saved card.
+  const previews = new Map();
+  function bindPreview(form) {
+    const output = form.querySelector("[data-achievement]");
+    if (!output) return;
+    const input = form.elements.recited;
+    let timer;
+    const show = ({ lines, unparsed }) => {
+      const warning = unparsed.length
+        ? "لن يُحتسب الجزء غير الواضح: " + unparsed.join("، ") + ". حدّد السورة والآيات."
+        : "";
+      output.textContent = [...lines, warning].filter(Boolean).join(" • ");
+      output.hidden = !output.textContent;
+    };
+    const refresh = () => {
+      clearTimeout(timer);
+      const recited = input.value.trim();
+      output.hidden = true;
+      if (!recited) return;
+      if (previews.has(recited)) return show(previews.get(recited));
+      output.textContent = "جارٍ حساب الإنجاز…";
+      output.hidden = false;
+      timer = setTimeout(async () => {
+        if (!form.isConnected) return;
+        try {
+          const response = await apiFetch("/api/action", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "preview_recitation", recited }),
+          });
+          if (!response.ok) throw new Error();
+          const result = await response.json();
+          if (!form.isConnected || input.value.trim() !== recited) return;
+          show(result);
+          if (previews.size >= 100) previews.clear();
+          previews.set(recited, result);
+        } catch {
+          if (input.value.trim() === recited) output.textContent = "تعذّرت المعاينة. أعد المحاولة عند الاتصال.";
+        }
+      }, 450);
+    };
+    input.addEventListener("input", refresh);
+    input.addEventListener("focus", refresh);
+    if (previews.has(input.value.trim())) refresh();
+  }
+
   function renderRecitationEntries(students, editable, empty) {
     const { state, selected } = context();
     const date = iso(selected);
@@ -233,6 +280,7 @@ export function createRecitationView({
       <form class="recitation-form" data-recitation-id="${id}">
         <label for="recited-${id}">ما تم تسميعه</label>
         <input id="recited-${id}" name="recited" maxlength="300" value="${esc(values.recited)}" ${active ? "" : "readonly"} />
+        ${date >= "2027-01-01" ? '<small data-achievement role="status" hidden></small>' : ""}
         ${canComplete ? '<button class="plain complete-assignment" type="button" data-complete-assignment>سمّع كامل المطلوب</button>' : ""}
         ${canComplete || draft?.complete_assignment ? `<small data-complete-label ${draft?.complete_assignment ? "" : "hidden"}>سيُسجّل تم التسميع عند الحفظ.</small>` : ""}
         <label for="required-${id}">المطلوب المرة القادمة ${values.due ? `<small>${format(parse(values.due))}</small>` : ""}</label>
@@ -248,6 +296,7 @@ export function createRecitationView({
         })
         .join("") || empty;
     for (const form of entries.querySelectorAll(".recitation-form")) {
+      bindPreview(form);
       const id = form.dataset.recitationId;
       const key = saveKey(date, id);
       const options = form.querySelector("[data-recitation-options]");
@@ -453,6 +502,7 @@ export function createRecitationView({
       folded.set(key, true);
     },
     clear() {
+      previews.clear();
       recitationDrafts.clear();
       recitationRemainders.clear();
       openOptions.clear();

@@ -129,6 +129,91 @@ def selected_ranges(text):
             yield (selection.kind, surah, start, end)
 
 
+DETAILS_START = "2027-01-01"
+
+
+def describe_scope(selections):
+    """Merge touching ayahs in each surah without filling gaps between sessions."""
+    by_surah = {}
+    for selection in selections:
+        for number, start, end in selection.portions:
+            by_surah.setdefault(number, []).append((start, end))
+    descriptions = []
+    for number, spans in by_surah.items():
+        merged = []
+        for start, end in sorted(spans):
+            if merged and start <= merged[-1][1] + 1:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        name, limit = SURAHS_BY_NUMBER[number]
+        if merged != [[1, limit]]:
+            verses = "، ".join(str(a) if a == b else f"{a}–{b}" for a, b in merged)
+            name += f" ({verses})"
+        descriptions.append(name)
+    return "، ".join(descriptions)
+
+
+def analyze_recitation(text):
+    """Store source alongside validated ranges, including any unresolved fragments."""
+    selections, rejected = [], []
+    for part in split_ranges(text):
+        if not part:
+            continue
+        if part.startswith("مراجعة(") and part.endswith(")") and not re.search(r"\)\s*[-،+]", part):
+            nested = analyze_recitation(part[len("مراجعة("):-1])
+            rejected.extend(nested["unparsed"])
+            selections.extend(Selection("review", s.portions, s.fractions)
+                              for s in stored_selections(nested))
+            continue
+        base = part.partition(" [")[0]
+        if RANGE.fullmatch(base) or CROSS_RANGE.fullmatch(base):
+            parsed = list(selected_portions(part))
+            if not parsed:
+                rejected.append(part)
+            elif " [" in part:
+                pages = page_coverage(parsed[0].portions)
+                if (not parsed[0].fractions or len(parsed[0].fractions) != part.count("=")
+                        or not parsed[0].fractions.keys() <= pages.keys()):
+                    rejected.append(part)
+                    continue
+            selections.extend(parsed)
+            continue
+        review = part.startswith("مراجعة:")
+        typed = part[len("مراجعة:"):] if review else part
+        for kind, bounds in typed_ranges(typed, review=review, rejected=rejected):
+            portions = surah_portions(*bounds)
+            if portions:
+                selections.append(Selection(kind, portions, {}))
+            else:
+                rejected.append(part)
+    return {
+        "source": text,
+        "ranges": [[item.kind, item.portions, item.fractions] for item in selections],
+        "units": {kind: page_summary(group)["units"] for kind in ("new", "review")
+                  if (group := [s for s in selections if s.kind == kind])},
+        "unparsed": list(dict.fromkeys(rejected)) or ([] if selections else [text]),
+    }
+
+
+def session_details(state, day, student, text):
+    stored = state.get("recitation_details", {}).get(day, {}).get(student)
+    if stored and stored["source"] == text:
+        return stored
+    return analyze_recitation(text)
+
+
+def stored_selections(details):
+    for kind, portions, fractions in details["ranges"]:
+        yield Selection(kind, portions, {int(page): units for page, units in fractions.items()})
+
+
+def session_selections(state, day, student, text):
+    if day < DETAILS_START:
+        return selected_portions(text)
+    return stored_selections(session_details(state, day, student, text))
+
+
 def confirmed_recitations(state, month=None):
     closed = state.get("closed_days", {})
     attendance = state.get("attendance", {})
@@ -145,7 +230,9 @@ def confirmed_recitations(state, month=None):
 def recitation_ranges(state, month=None):
     days = {}
     for day, student, text in confirmed_recitations(state, month):
-        ranges = list(selected_ranges(text))
+        ranges = [(selection.kind, *portion)
+                  for selection in session_selections(state, day, student, text)
+                  for portion in selection.portions]
         if ranges:
             days.setdefault(day, {})[student] = ranges
     return days
@@ -197,8 +284,15 @@ def page_summary(selections):
 
 def monthly_page_progress(state, month):
     students = {}
-    for _, student, text in sorted(confirmed_recitations(state, month)):
-        for selection in selected_portions(text):
+    for day, student, text in sorted(confirmed_recitations(state, month)):
+        for selection in session_selections(state, day, student, text):
             students.setdefault(student, {}).setdefault(selection.kind, []).append(selection)
-    return {student: {kind: page_summary(selections) for kind, selections in kinds.items()}
+
+    def summarize(selections):
+        summary = page_summary(selections)
+        if month >= DETAILS_START[:7]:
+            summary["scope"] = describe_scope(selections)
+        return summary
+
+    return {student: {kind: summarize(selections) for kind, selections in kinds.items()}
             for student, kinds in students.items()}

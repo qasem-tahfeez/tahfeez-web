@@ -40,7 +40,7 @@ def without_closed_days(state):
     if not closed:
         return state
     view = dict(state)
-    for field in ("records", "attendance", "notes", "score_edits", "recited",
+    for field in ("records", "attendance", "notes", "score_edits", "recited", "recitation_details",
                   "homework", "homework_progress", "recitation_history", "recitation_due"):
         if field in view:
             view[field] = {key: value for key, value in view[field].items() if key not in closed}

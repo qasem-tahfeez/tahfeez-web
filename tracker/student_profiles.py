@@ -23,7 +23,7 @@ def without_archived_activity(circle):
     if not archived_ids:
         return circle
     view = dict(circle)
-    for field in ("records", "attendance", "notes", "score_edits", "recited", "homework",
+    for field in ("records", "attendance", "notes", "score_edits", "recited", "recitation_details", "homework",
                   "homework_progress", "recitation_due", "absence_homework"):
         if field not in view:
             continue

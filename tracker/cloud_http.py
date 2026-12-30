@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from .access import AccessError, apply_access_action, authenticate, public_state, select_circle
 from .excel_report import monthly_workbook_bytes, requested_month, requested_week, student_workbook_bytes, workbook_bytes
 from .student_profiles import read_profile
-from .monthly_messages import monthly_messages
+from .monthly_messages import monthly_messages, recitation_preview
 from .mobile_sync import sync_action
 
 
@@ -82,6 +82,10 @@ class CloudHandler(BaseHTTPRequestHandler):
         if not 0 < size <= MAX_ACTION_BYTES:
             raise ValueError("الطلب غير صحيح.")
         return json.loads(self.rfile.read(size))
+
+    def preview(self, state, payload):
+        select_circle(state, self.actor(state), self.requested_circle())
+        self.send_json(200, recitation_preview(payload.get("recited")))
 
     def change_state(self, state, payload):
         """Authorize the write and return only the current user's circle data."""

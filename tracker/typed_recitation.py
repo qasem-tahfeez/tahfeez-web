@@ -25,20 +25,20 @@ def _endpoint(text, last):
     return number, int(match[2]) if match[2] else (limit if last else 1)
 
 
-def _read(text, kind):
+def _read(text, kind, rejected=None):
     text = re.sub(r"^(مراجعة|حفظ جديد|حفظ)\s+\(", r"\1(", text.strip())
     parts = re.split(r"\s*(?:[،,؛;+\n]|-(?!\s*\d))\s*", text)
     if len(parts) > 1 and not (text.startswith("مراجعة(") and text.endswith(")") and text.count("(")==1):
         for part in parts:
             if part:
-                yield from _read(part, kind)
+                yield from _read(part, kind, rejected)
         return
     if text.startswith(("مراجعة", "حفظ جديد", "حفظ")):
         label = re.match(r"مراجعة|حفظ جديد|حفظ", text)[0]
         kind = "review" if label == "مراجعة" else "new"
         text = text[len(label):].lstrip(" :")
         if text.startswith("(") and text.endswith(")"):
-            yield from _read(text[1:-1].strip(), kind)
+            yield from _read(text[1:-1].strip(), kind, rejected)
             return
     if text.startswith("من "):
         bounds = re.split(r"\s+(?:الي|حتي)\s+", text[3:], maxsplit=1)
@@ -49,6 +49,8 @@ def _read(text, kind):
                 return
     match = _ENTRY.fullmatch(text)
     if not match or match[1].strip() not in _NAMES:
+        if rejected is not None:
+            rejected.append(text or "نطاق غير مكتمل")
         return
     number, limit = _NAMES[match[1].strip()]
     start = int(match[2] or 1)
@@ -58,6 +60,6 @@ def _read(text, kind):
     yield kind, (number, start, number, end)
 
 
-def typed_ranges(text, review=False):
+def typed_ranges(text, review=False, rejected=None):
     text = surah_key(text.replace("\n", "؛")).replace("–", "-").replace("—", "-")
-    yield from _read(text, "review" if review else "new")
+    yield from _read(text, "review" if review else "new", rejected)

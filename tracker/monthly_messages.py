@@ -6,7 +6,8 @@ from .quran_metadata import SURAHS
 from .typed_recitation import surah_key
 from .schedule import without_closed_days
 from .scoring import attendance_day_count
-from .recitation_ranges import confirmed_recitations, monthly_page_progress
+from .recitation_ranges import (DETAILS_START, analyze_recitation, confirmed_recitations,
+                                 describe_scope, monthly_page_progress, session_details, stored_selections)
 from .student_profiles import active_students
 
 
@@ -45,8 +46,23 @@ def pages_phrase(units):
     return f"{page_amount(units)} {noun}"
 
 
+def recitation_preview(text):
+    if not isinstance(text, str) or len(text) > 300:
+        raise ValueError("نص التسميع غير صالح")
+    details = analyze_recitation(text)
+    lines = []
+    for kind, units in details["units"].items():
+        group = [item for item in stored_selections(details) if item.kind == kind]
+        count = len({(s, a) for item in group for s, first, last in item.portions
+                     for a in range(first, last + 1)})
+        label = "حفظ" if kind == "new" else "مراجعة"
+        lines.append(f"{describe_scope(group)} · عدد الآيات: {count} · {pages_phrase(units)} {label}")
+    return {"lines": lines, "unparsed": details["unparsed"]}
+
+
 def achievement_description(item, label):
     scope = f"سورة {item['first']}" if item["first"] == item["last"] else f"من {item['first']} إلى {item['last']}"
+    scope = item.get("scope", scope)
     units = item["units"]
     prefix = f"{pages_phrase(units)} {label}" if units is not None else label
     suffix = " (بقيت أجزاء بدون كسر محدد)" if item["incomplete"] else ""
@@ -109,9 +125,12 @@ def monthly_messages(state, month):
     attendance = [f"السلام عليكم ورحمة الله وبركاته....\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق حضور الطلاب خلال شهر {period}*، وذلك بهدف متابعة الالتزام بالحضور وتشجيع أبنائنا على المواظبة والاستمرار.\n\n*عدد أيام الحضور المسجّلة خلال الشهر: {attendance_day_count(state, month)}*\n\n*📋 الحضور والغياب المسجّل:*"]
     recitation = [f"السلام عليكم ورحمة الله وبركاته ...\nأولياء الأمور الكرام،\nنضع بين أيديكم *تقرير وتوثيق إنجاز الطلاب خلال شهر {int(month[-2:])} في التسميع*، وذلك بهدف متابعة مستوى الحفظ وتشجيع أبنائنا على الاستمرار والاجتهاد.\n\n*إنجاز الطلاب:*"]
     regular, sessions = [], set()
+    unresolved = set()
     by_student = {}
     for day, student, text in sorted(confirmed_recitations(state, month)):
         if text.strip():
+            if day >= DETAILS_START and session_details(state, day, student, text)["unparsed"]:
+                unresolved.add(student)
             by_student.setdefault(student, []).append((day, text.strip()))
     progress = monthly_page_progress(state, month)
     students = active_students(state)
@@ -138,13 +157,15 @@ def monthly_messages(state, month):
         parts = [achievement_description(kinds[kind], label)
                  for kind, label in (("new", "حفظ"), ("review", "مراجعة")) if kind in kinds]
         summary = "، بالإضافة إلى ".join(parts) if parts else legacy_recitation_description(heard)
+        if sid in unresolved:
+            summary = (summary + " · " if parts else "") + "تسميع غير محدّد لم يُحتسب"
         recitation.append(f"- *{name}:* {summary}")
     if regular:
         attendance.extend(["\n*أبرز الطلاب في المواظبة:* 💙", "الطلاب الذين حضروا ولم يُسجّل عليهم غياب:", "*" + "، ".join(regular) + "*"])
     attendance.append("\nنسأل الله أن يبارك في أبنائنا، وأن يعينهم على المواظبة على الحضور وحفظ كتاب الله وإتقانه.\n\n*وبارك الله فيكم على متابعتكم وحرصكم المستمر على أبنائكم. 🌷*")
     recitation.append(f"\n📌 علمًا أن عدد أيام التسميع خلال شهر {int(month[-2:])} هو "
                       f"{days_phrase(len(sessions), 'يوم واحد', 'يومان', 'أيام')}.")
-    highest = highest_achievements(students, progress)
+    highest = highest_achievements([s for s in students if s["id"] not in unresolved], progress)
     if highest:
         recitation.extend(["\n*أعلى إنجاز في التسميع:*", *highest])
     recitation.append("\nنسأل الله أن يبارك في أبنائنا، وأن يجعل القرآن ربيع قلوبهم، وأن يوفقهم في حفظه وإتقانه والعمل به.")

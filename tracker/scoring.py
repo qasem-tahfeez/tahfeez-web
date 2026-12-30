@@ -4,6 +4,7 @@
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
+from .recitation_ranges import DETAILS_START, analyze_recitation
 from .schedule import (MISSED_ATTENDANCE_STATUSES, active_days, is_recitation_day,
                        next_recitation_day, recitation_assignment_due, week_start)
 
@@ -154,7 +155,7 @@ def update_student_list(state, action, payload):
         student.pop("archived", None)
     else:
         state["students"].remove(student)
-        for field in ("records", "notes", "attendance", "score_edits", "homework", "homework_progress", "recited", "recitation_due", "absence_homework"):
+        for field in ("records", "notes", "attendance", "score_edits", "homework", "homework_progress", "recited", "recitation_details", "recitation_due", "absence_homework"):
             entries = state.get(field, {})
             for day in list(entries):
                 remove_daily_entry(entries, day, student["id"])
@@ -407,6 +408,12 @@ def validate_recitation_entry(state, day, student_id, payload, next_due):
 def write_recitation_entry(state, key, student_id, recited, required, due, complete):
     if complete:
         save_homework_progress(state, key, student_id, "done")
+    if key >= DETAILS_START:
+        details = state.setdefault("recitation_details", {})
+        if recited:
+            details.setdefault(key, {})[student_id] = analyze_recitation(recited)
+        else:
+            remove_daily_entry(details, key, student_id)
     actual = state.setdefault("recited", {})
     if recited:
         actual.setdefault(key, {})[student_id] = recited

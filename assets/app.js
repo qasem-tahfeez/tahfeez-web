@@ -1,5 +1,5 @@
 import { showHistory } from "./student-history.js?v=1";
-import { createRecitationView } from "./recitation.js?v=plain-1";
+import { createRecitationView } from "./recitation.js?v=precision-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=plain-1";
 
 const DAYS = [
@@ -2025,6 +2025,7 @@ $("login-form").onsubmit = async (event) => {
 };
 const recitationView = createRecitationView({
   $,
+  apiFetch,
   context: () => ({ state, selected, busy }),
   iso,
   parse,
