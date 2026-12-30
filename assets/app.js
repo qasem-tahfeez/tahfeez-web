@@ -1,6 +1,6 @@
 import { showHistory } from "./student-history.js?v=1";
-import { createRecitationView } from "./recitation.js?v=history-1";
-import { monthlyAyahCounts } from "./ayahs.js?v=lines-1";
+import { createRecitationView } from "./recitation.js?v=plain-1";
+import { monthlyAyahCounts } from "./ayahs.js?v=plain-1";
 
 const DAYS = [
   "السبت",

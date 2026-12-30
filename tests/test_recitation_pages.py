@@ -51,6 +51,14 @@ class MonthlyPagesTest(unittest.TestCase):
         state["closed_days"] = {"2026-12-21": True}
         self.assertEqual(monthly_ayah_counts(state, "2026-12")["a"], (4, 15))
 
+    def test_unlabelled_memorization(self):
+        for text in ["سورة قريش (1–4) [ص 602=1/4]", "من سورة التين (1) إلى سورة العلق (3)"]:
+            old = sessions("حفظ جديد: " + text)
+            plain = sessions(text)
+            self.assertEqual(monthly_messages(old, "2026-12"), monthly_messages(plain, "2026-12"))
+            self.assertEqual(list(selected_ranges(text))[0][0], "new")
+            self.assertEqual(list(selected_ranges("مراجعة: " + text))[0][0], "review")
+
     def test_manual_fraction_and_bad_ranges(self):
         state = sessions("حفظ جديد: سورة قريش (1–4) [ص 602=1/4]")
         self.assertEqual(monthly_messages(state, "2026-12")["pages"]["a"]["new"], "¼")

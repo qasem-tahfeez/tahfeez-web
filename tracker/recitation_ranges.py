@@ -21,8 +21,8 @@ for number, _, count in SURAHS:
     offset += count
 
 FRACTIONS = {"1/6": 2, "1/4": 3, "1/3": 4, "1/2": 6, "2/3": 8, "3/4": 9}
-RANGE = re.compile(r"(حفظ جديد|مراجعة): سورة ([^()]+) \(([0-9]{1,3})–([0-9]{1,3})\)")
-CROSS_RANGE = re.compile(r"(حفظ جديد|مراجعة): من سورة ([^()]+) \(([0-9]{1,3})\) إلى سورة ([^()]+) \(([0-9]{1,3})\)")
+RANGE = re.compile(r"(?:(حفظ جديد|مراجعة): )?سورة ([^()]+) \(([0-9]{1,3})–([0-9]{1,3})\)")
+CROSS_RANGE = re.compile(r"(?:(حفظ جديد|مراجعة): )?من سورة ([^()]+) \(([0-9]{1,3})\) إلى سورة ([^()]+) \(([0-9]{1,3})\)")
 PAGE_FRACTION = re.compile(r"ص ([0-9]{1,3})=([123]/[2346])")
 
 
@@ -119,7 +119,7 @@ def selected_portions(text, *, review=False):
                 item_match = PAGE_FRACTION.fullmatch(item.strip())
                 if item_match and item_match[2] in FRACTIONS:
                     fractions[int(item_match[1])] = FRACTIONS[item_match[2]]
-        yield Selection("review" if review else KINDS[label], portions, fractions)
+        yield Selection("review" if review else KINDS.get(label, "new"), portions, fractions)
 
 
 def selected_ranges(text):

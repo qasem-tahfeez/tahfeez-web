@@ -1,4 +1,4 @@
-import { chooseAyahRange } from "./ayahs.js?v=lines-1";
+import { chooseAyahRange } from "./ayahs.js?v=plain-1";
 
 // Recitation cards, drafts, and text sharing. The app owns the session and API.
 export function createRecitationView({
@@ -58,7 +58,6 @@ export function createRecitationView({
     };
   }
   const RECITATION_TEMPLATES = {
-    new: "حفظ جديد: ",
     review: "مراجعة: ",
   };
 
@@ -70,8 +69,7 @@ export function createRecitationView({
       if (due) actions.push('<button type="button" data-ayah-field="required">تحديد آيات المطلوب</button>');
     }
     if (due && enabled("templates")) {
-      actions.push('<button type="button" data-recitation-template="new">قالب حفظ جديد</button>',
-                   '<button type="button" data-recitation-template="review">قالب مراجعة</button>');
+      actions.push('<button type="button" data-recitation-template="review">قالب مراجعة</button>');
     }
     if (enabled("notes")) actions.push(`<button type="button" data-recitation-note="${id}">ملاحظة</button>`);
     const carry = due && enabled("carry");
@@ -143,8 +141,12 @@ export function createRecitationView({
       .filter(Boolean);
   }
 
+  function withoutNewLabel(text) {
+    return text.replace(/(^|[؛;،,]\s*)حفظ جديد:\s*/g, "$1");
+  }
+
   function homeworkComparisonKey(text) {
-    return text
+    return withoutNewLabel(text)
       .replace(/\s*\[ص [^\]]+\]$/, "")
       .normalize("NFKC")
       .replace(/[\u064B-\u065F\u0670ـ]/g, "")
@@ -403,8 +405,8 @@ export function createRecitationView({
       if (student.archived) continue;
       const values = recitationValues(date, student.id, due);
       if (values.required)
-        required.push(`${student.name} : ${values.required}`);
-      if (values.recited) actual.push(`${student.name} : ${values.recited}`);
+        required.push(`${student.name} : ${withoutNewLabel(values.required)}`);
+      if (values.recited) actual.push(`${student.name} : ${withoutNewLabel(values.recited)}`);
     }
     $("recitation-share-required").value = required.length
       ? REQUIRED_INTRO + "\n\n" + required.join("\n")

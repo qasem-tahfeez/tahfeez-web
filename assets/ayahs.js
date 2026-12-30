@@ -83,13 +83,13 @@ export function chooseAyahRange(surahs, pages) {
     dialog.addEventListener("close", () => {
       if (dialog.returnValue !== "add") return resolve(null);
       const [first, last] = positions();
-      const label = kind.selectedOptions[0].textContent;
+      const prefix = kind.value === "review" ? "مراجعة: " : "";
       const a = start.valueAsNumber, b = end.valueAsNumber;
       const range = first === last
         ? `سورة ${surahs[first][1]} (${a}–${b})`
         : `من سورة ${surahs[first][1]} (${a}) إلى سورة ${surahs[last][1]} (${b})`;
       const fractions = [...partial.querySelectorAll("select")].filter(select => select.value).map((select) => `ص ${select.dataset.page}=${select.value}`);
-      resolve(`${label}: ${range}${fractions.length ? " [" + fractions.join(" + ") + "]" : ""}`);
+      resolve(`${prefix}${range}${fractions.length ? " [" + fractions.join(" + ") + "]" : ""}`);
     }, { once: true });
     dialog.showModal();
   });
