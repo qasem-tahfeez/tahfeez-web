@@ -1182,7 +1182,7 @@ function render() {
   $("settings").hidden = !canManageCircle();
   $("logout").hidden = !authorization;
   if (!canReport()) reportsTab = false;
-  $("reportsTab").hidden = $("download").hidden = !canReport();
+  $("download").hidden = !canReport();
   updateNavigation();
   $("reports-page").hidden = !reportsTab;
   $("students-page").hidden = !rosterTab;
@@ -1690,7 +1690,8 @@ function openRoster() {
 }
 $("studentsTab").onclick = openRoster;
 $("reportsTab").onclick = () => {
-  if (!ready || busy || !canReport()) return;
+  if (!ready || busy) return;
+  if (!canReport()) return notifyUser("قريبًا - غير متاح حاليًا", "info");
   closeSettings();
   rosterTab = false;
   reportsTab = true;
