@@ -1,5 +1,5 @@
 import { createReports } from "./reports.js?v=1";
-import { renderStudentHistory, showHistory } from "./student-history.js?v=3";
+import { renderStudentHistory, showHistory } from "./student-history.js?v=4";
 import { createRecitationView } from "./recitation.js?v=reports-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=plain-1";
 
@@ -2095,7 +2095,9 @@ function showTeacherLogin(message = "") {
   $("parent-student-name").textContent = "";
   $("parent-circle").textContent = "";
   $("parent-activity").replaceChildren();
-  $("parent-activity").onclick = $("parent-activity").onchange = null;
+  $("parent-activity").onclick = null;
+  $("parent-history-month").onchange = null;
+  $("parent-history-month").replaceChildren();
   $("login-form").hidden = false;
   $("login-error").textContent = message;
   $("login-user").focus();
@@ -2131,7 +2133,7 @@ function showParentView(data) {
   }));
   renderStudentHistory($("parent-activity"), student, {
     state: history, selected: new Date(), iso, parse, format, plus, dayIndex, DAYS, ATTENDANCE,
-    esc, showPoints: false,
+    esc, showPoints: false, monthPicker: $("parent-history-month"),
   });
   $("parent-view").hidden = false;
   $("parent-student-name").focus();

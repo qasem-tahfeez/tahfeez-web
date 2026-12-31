@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=palette-3"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=history-session-cards-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=history-month-header-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=palette-3" />
-    <script type="module" src="/assets/app.js?v=history-session-cards-1"></script>
+    <script type="module" src="/assets/app.js?v=history-month-header-1"></script>
   </head>
   <body>
     <section id="login">
@@ -43,8 +43,11 @@
           <button id="teacher-login-open" type="button">العودة لدخول المعلم</button>
         </form>
         <section id="parent-view" aria-labelledby="parent-student-name" hidden>
-          <div class="row between">
-            <h1 id="parent-student-name" tabindex="-1"></h1>
+          <div class="sh-header">
+            <div class="sh-identity">
+              <h1 id="parent-student-name" tabindex="-1"></h1>
+              <label class="sh-month">الشهر<select id="parent-history-month" data-history-month></select></label>
+            </div>
             <button id="parent-logout" type="button">خروج</button>
           </div>
           <p id="parent-circle" class="muted"></p>
@@ -807,8 +810,11 @@
       class="history-modal"
       aria-labelledby="history-heading"
     >
-      <div class="row between">
-        <h2 id="history-heading">سجل الطالب</h2>
+      <div class="sh-header">
+        <div class="sh-identity">
+          <h2 id="history-heading">سجل الطالب</h2>
+          <label class="sh-month">الشهر<select id="student-history-month" data-history-month></select></label>
+        </div>
         <button class="plain" id="history-close" aria-label="إغلاق">×</button>
       </div>
         <div id="student-history" class="sh-history"></div>

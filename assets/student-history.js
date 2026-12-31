@@ -3,7 +3,10 @@ const sessions = ["recited", "homework", "notes", "recitation_due", "homework_pr
 const fields = [...sessions, "attendance", "records", "score_edits"];
 
 export function showHistory(student, options) {
-  renderStudentHistory(document.getElementById("student-history"), student, options);
+  renderStudentHistory(document.getElementById("student-history"), student, {
+    ...options,
+    monthPicker: document.getElementById("student-history-month"),
+  });
   document.getElementById("history-heading").textContent = "سجلّ " + student.name;
   document.getElementById("history-modal").showModal();
 }
@@ -12,7 +15,7 @@ export function renderStudentHistory(root, student, {
   state, selected, iso, parse, format, start, plus, dayIndex, DAYS, ATTENDANCE,
   criteriaFor = () => [], dailyScore = () => undefined, displayedDays, scoreEditText = () => "", esc,
   evaluationEnabled = () => false, homeworkMarkup, progressLabels = {}, initialTab = 0,
-  showPoints = true,
+  showPoints = true, monthPicker,
 }) {
   const id = student.id;
   const get = (field, date) => state[field]?.[date]?.[id];
@@ -33,6 +36,8 @@ export function renderStudentHistory(root, student, {
   const monthKey = d => d.slice(0,7);
   const months = [...new Set([monthKey(iso(selected)), ...dates.map(monthKey)])].sort().reverse();
   let month = monthKey(iso(selected));
+  monthPicker.replaceChildren(...months.map(m => new Option(m.split("-").reverse().join("\\"), m)));
+  monthPicker.value = month;
   let tab = initialTab;
   let focusDay = "";
   const dateText = d => '<bdi>'+format(parse(d))+'</bdi>';
@@ -110,20 +115,20 @@ export function renderStudentHistory(root, student, {
       return weeks.map((w,i) => `<details class="history-week" ${i===0?"open":""}><summary>${period(w)} · ${points(w)}${meter(w)}</summary>
         ${w.days.map(iso).filter(d => dates.includes(d)).map(d => detail(d)).join("")}</details>`).join("") || empty("لا توجد تقييمات بعد.");
     }
-    const picker = `<label class="sh-month">الشهر<select data-history-month>${months.map(m=>`<option value="${m}" ${m===month?"selected":""}>${m.split("-").reverse().join("\\")}</option>`).join("")}</select></label>`;
     if (tab === 2) {
       const past = lessons.filter(d => inMonth(d) &&
         (d !== upcoming || sessions.some(f => f !== "homework" && get(f, d))));
-      return next + picker + (past.map(lessonCard).join("") || empty("لا توجد جلسات تسميع في هذا الشهر."));
+      return next + (past.map(lessonCard).join("") || empty("لا توجد جلسات تسميع في هذا الشهر."));
     }
-    if (tab===1) return picker + attendance();
+    if (tab===1) return attendance();
     const latest = weeks.find(w => w.total !== null && w.days.some(d => inMonth(iso(d)) && dailyScore(d, id) !== undefined));
     const heard = lessons.find(d => inMonth(d) && get("recited",d) && !["absent","excused"].includes(get("attendance",d)));
-    return picker+attendance()+(latest ? `<div class="sh-score">آخر أسبوع مقيّم · ${period(latest)}<strong>${points(latest)} نقطة</strong>${meter(latest)}</div>` : "")+
+    return attendance()+(latest ? `<div class="sh-score">آخر أسبوع مقيّم · ${period(latest)}<strong>${points(latest)} نقطة</strong>${meter(latest)}</div>` : "")+
       (heard ? line("آخر تسميع · "+dateText(heard),get("recited",heard)) : empty("لا يوجد تسميع مسجّل في هذا الشهر."))+
       (next || empty("لا يوجد مطلوب قادم مسجّل."));
   }
   function render() {
+    monthPicker.parentElement.hidden = tab === 3;
     root.innerHTML = `<div class="sh-tabs">${tabs.slice(0, showPoints ? 4 : 3).map((label,i)=>`<button data-tab="${i}" aria-pressed="${tab===i}">${label}</button>`).join("")}</div><div class="sh-content">${content()}</div>`;
   }
   root.onclick = e => {
@@ -136,12 +141,10 @@ export function renderStudentHistory(root, student, {
     render();
     root.querySelector(`[data-${key}="${button.dataset[key]}"]`)?.focus({preventScroll:true});
   };
-  root.onchange = e => {
-    if (!e.target.matches("[data-history-month]")) return;
-    month = e.target.value;
+  monthPicker.onchange = () => {
+    month = monthPicker.value;
     focusDay = "";
     render();
-    root.querySelector("[data-history-month]").focus({preventScroll:true});
   };
   render();
 }
