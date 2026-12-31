@@ -14,6 +14,9 @@ from .excel_report import monthly_workbook_bytes, requested_month, requested_wee
 from .student_profiles import read_profile
 from .monthly_messages import monthly_messages, recitation_preview
 from .mobile_sync import sync_action
+from .recitation_suggestions import suggest_assignment
+from .scoring import find_student
+from .student_progress import student_history
 
 
 MAX_ACTION_BYTES = 512 * 1024
@@ -80,6 +83,10 @@ class CloudHandler(BaseHTTPRequestHandler):
         if "student_profile" in query:
             _, circle, _ = select_circle(state, actor, self.requested_circle())
             return read_profile(circle, query["student_profile"][0])
+        if "student_history" in query:
+            _, circle, _ = select_circle(state, actor, self.requested_circle())
+            student = find_student(circle, query["student_history"][0])
+            return student_history(circle, student)
         month = requested_month(self.path)
         if month:
             _, circle, _ = select_circle(state, actor, self.requested_circle())
@@ -95,7 +102,9 @@ class CloudHandler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(size))
 
     def preview(self, state, payload):
-        select_circle(state, self.actor(state), self.requested_circle())
+        _, circle, _ = select_circle(state, self.actor(state), self.requested_circle())
+        if payload.get("action") == "suggest_assignment":
+            return self.send_json(200, suggest_assignment(circle, payload))
         self.send_json(200, recitation_preview(payload.get("recited")))
 
     def parent_login(self, state, payload, allow_attempt):

@@ -2063,6 +2063,16 @@ header nav button[aria-pressed="true"] {
 .sh-session-done { color:#105c45; background:#def4eb; }
 .sh-session-absent { color:#932825; background:#ffebe9; }
 .sh-session-excused { color:#805109; background:#fff0cf; }
+#part-exam-list article { border-block-end:1px solid var(--line); padding:10px 0; }
+#part-certificate { text-align:center; }
+@media print {
+  body:has(#part-certificate[open]) > :not(#part-certificate) { display:none!important; }
+  #part-certificate[open] {
+    position:static; display:block!important; width:100%; max-width:none;
+    border:2px solid #105c45; padding:42px; margin:12px auto;
+  }
+  #part-certificate button { display:none; }
+}
 .sh-calendar { grid-template-columns:repeat(7,minmax(0,1fr)); margin:16px 0; }
 .sh-calendar small { font-size:clamp(10px,2.8vw,13px); }
 .sh-calendar [aria-pressed=true] { outline:2px solid var(--green); outline-offset:-2px; }

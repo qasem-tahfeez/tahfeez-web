@@ -116,7 +116,7 @@ class Handler(CloudHandler):
                 with LOCK:
                     state = load()
                 return self.parent_login(state, payload, self.allow_parent_attempt)
-            if isinstance(payload, dict) and payload.get("action") == "preview_recitation":
+            if isinstance(payload, dict) and payload.get("action") in ("preview_recitation", "suggest_assignment"):
                 return self.preview(load(), payload)
             with LOCK:
                 state = load()

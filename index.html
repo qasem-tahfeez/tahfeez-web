@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=palette-3"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=history-month-header-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=student-progress-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=palette-3" />
-    <script type="module" src="/assets/app.js?v=history-month-header-1"></script>
+    <script type="module" src="/assets/app.js?v=student-progress-1"></script>
   </head>
   <body>
     <section id="login">
@@ -52,6 +52,7 @@
           </div>
           <p id="parent-circle" class="muted"></p>
           <div id="parent-activity" class="sh-history"></div>
+          <button id="parent-exams" type="button" hidden>اختبارات الأجزاء</button>
         </section>
       </div>
     </section>
@@ -510,6 +511,11 @@
           <p id="student-profile-message" class="muted" role="status"></p>
           <button class="primary" type="submit">حفظ البيانات</button>
         </form>
+        <ul id="student-transfer-log"></ul>
+        <form id="student-transfer-form" class="admin-form" hidden>
+          <label>نقل الطالب إلى حلقة <select id="student-transfer-circle" required></select></label>
+          <button type="submit">نقل الطالب</button>
+        </form>
       </dialog>
       <div id="notice" role="status" hidden></div>
       <aside id="undo-banner" class="undo-banner" hidden>
@@ -815,9 +821,36 @@
           <h2 id="history-heading">سجل الطالب</h2>
           <label class="sh-month">الشهر<select id="student-history-month" data-history-month></select></label>
         </div>
-        <button class="plain" id="history-close" aria-label="إغلاق">×</button>
+        <div class="row">
+          <button id="history-exams" type="button">اختبارات الأجزاء</button>
+          <button class="plain" id="history-close" aria-label="إغلاق">×</button>
+        </div>
       </div>
         <div id="student-history" class="sh-history"></div>
+    </dialog>
+    <dialog id="part-exams" aria-labelledby="part-exam-heading">
+      <div class="row between">
+        <h2 id="part-exam-heading">اختبارات الأجزاء</h2>
+        <button id="part-exam-close" type="button">إغلاق</button>
+      </div>
+      <div id="part-exam-list"></div>
+      <form id="part-exam-form" class="admin-form">
+        <label>الجزء <input name="part" type="number" min="1" max="30" required></label>
+        <label>تاريخ الاختبار <input name="date" type="date" required></label>
+        <label>الدرجة من 100 <input name="score" type="number" min="0" max="100" required></label>
+        <label>درجة النجاح <input name="minimum" type="number" min="1" max="100" required value="70"></label>
+        <button class="primary" type="submit">حفظ نتيجة الاختبار</button>
+      </form>
+      <p id="part-exam-message" role="status"></p>
+    </dialog>
+    <dialog id="part-certificate" aria-labelledby="part-certificate-heading">
+      <h2 id="part-certificate-heading">شهادة اجتياز اختبار جزء</h2>
+      <p id="part-certificate-detail"></p>
+      <p id="part-certificate-id"></p>
+      <div class="row">
+        <button id="part-certificate-print" type="button">طباعة الشهادة</button>
+        <button id="part-certificate-close" type="button">إغلاق</button>
+      </div>
     </dialog>
   </body>
 </html>

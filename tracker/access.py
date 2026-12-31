@@ -14,6 +14,7 @@ from .quran_metadata import SURAHS
 from .mushaf_shares import PAGE_STARTS
 from .recitation_ranges import recitation_ranges
 from .student_import import plan_student_import
+from .student_progress import save_part_exam, student_history, transfer_student
 
 
 DEFAULT_CIRCLE = "default"
@@ -110,9 +111,8 @@ def parent_student_view(state, identity_number, *, include_history=False):
     if match is None:
         raise AccessError(404, "تعذّر العثور على ملف الطالب. راجع إدارة المركز.")
     name, circle, student = match
-    circle = without_closed_days(circle)
-    student_id = student["id"]
     response = {"name": student["name"], "circle": name}
+    records = student_history(circle, student)
     history = {}
     today = date.today()
     first_month = today.month + 1
@@ -121,14 +121,15 @@ def parent_student_view(state, identity_number, *, include_history=False):
         first_month, first_year = 1, today.year
     first_day = date(first_year, first_month, 1).isoformat()
     for field in ("attendance", "recited", "homework"):
-        entries = [{"date": day, "value": values[student_id]}
-                   for day, values in sorted(circle.get(field, {}).items(), reverse=True)
-                   if values.get(student_id)]
+        entries = [{"date": day, "value": value}
+                   for day, value in sorted(records[field].items(), reverse=True) if value]
         response[field] = entries[:10]
         if include_history:
             history[field] = {entry["date"]: entry["value"] for entry in entries if entry["date"] >= first_day}
     if include_history:
         response["history"] = history
+        if student.get("part_exams"):
+            response["part_exams"] = student["part_exams"]
     return response
 
 
@@ -146,7 +147,8 @@ def public_state(state, actor, requested):
     circle = without_archived_activity(without_closed_days(circle))
     response = {field: circle[field] for field in RECORD_FIELDS if field in circle}
     response["students"] = [
-        {key: value for key, value in student.items() if key != "profile"}
+        {key: value for key, value in student.items()
+         if key not in {"profile", "previous_history", "closed_history"}}
         for student in circle["students"]
     ]
     if circle.get("absence_homework"):
@@ -181,6 +183,25 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
     action = payload.get("action")
     if not isinstance(action, str):
         raise ValueError("الأمر غير معروف.")
+    if action == "save_part_exam":
+        if not (actor["admin"] or actor["can_score"]):
+            raise AccessError(403, "تسجيل الاختبار يحتاج صلاحية تسجيل.")
+        return save_part_exam(selected, payload)
+    if action == "transfer_student":
+        if not actor["admin"]:
+            raise AccessError(403, "نقل الطلاب متاح للمدير فقط.")
+        names = circle_names(state)
+        destination = payload.get("destination")
+        if not isinstance(destination, str) or destination not in names:
+            raise ValueError("اختر الحلقة الجديدة.")
+        target = state if destination == DEFAULT_CIRCLE else state["circles"][destination]
+        if target is selected:
+            raise ValueError("اختر حلقة مختلفة.")
+        source_id = next(key for key in names
+                         if (state if key == DEFAULT_CIRCLE else state["circles"][key]) is selected)
+        if payload.get("source") != source_id:
+            raise ValueError("تغيّرت الحلقة الحالية. حدّث السجل وأعد المحاولة.")
+        return transfer_student(selected, target, payload, names[source_id], names[destination])
     if action == "set_parent_access":
         if not is_qasem(actor):
             raise AccessError(403, "هذا الإعداد متاح لحساب قاسم فقط.")

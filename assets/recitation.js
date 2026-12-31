@@ -285,6 +285,7 @@ export function createRecitationView({
         ${canComplete || draft?.complete_assignment ? `<small data-complete-label ${draft?.complete_assignment ? "" : "hidden"}>سيُسجّل تم التسميع عند الحفظ.</small>` : ""}
         <label for="required-${id}">المطلوب المرة القادمة ${values.due ? `<small>${format(parse(values.due))}</small>` : ""}</label>
         <input id="required-${id}" name="required" maxlength="300" value="${esc(values.required)}" ${active && values.due ? "" : "readonly"} />
+        ${active && values.due ? '<button class="plain" type="button" data-suggest-assignment>اقترح المطلوب القادم</button><small data-suggestion-message role="status"></small>' : ""}
         ${active && !values.due ? "<small>حدّد يوم تسميع قادم لإضافة المطلوب.</small>" : ""}
         ${active ? optionsMarkup({ date, student, key, due: values.due, canPick, enabled }) : ""}
         ${active ? '<button class="primary">حفظ</button>' : ""}
@@ -343,6 +344,42 @@ export function createRecitationView({
       form.onclick = async (event) => {
         const button = event.target.closest("button");
         if (!button || context().busy) return;
+        if (button.hasAttribute("data-suggest-assignment")) {
+          const required = form.elements.required;
+          const previous = required.value;
+          const message = form.querySelector("[data-suggestion-message]");
+          button.disabled = true;
+          try {
+            const response = await apiFetch("/api/action", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "suggest_assignment", id, date }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || "تعذّر اقتراح المطلوب.");
+            if (!form.isConnected || required.value !== previous) return;
+            if (!previous.trim()) {
+              required.value = data.required;
+              required.dispatchEvent(new Event("input", { bubbles: true }));
+              message.textContent = "اقتراح للمراجعة قبل الحفظ.";
+            } else {
+              message.replaceChildren(document.createTextNode(data.required + " "));
+              const use = document.createElement("button");
+              use.type = "button";
+              use.textContent = "استخدم الاقتراح";
+              use.onclick = () => {
+                required.value = data.required;
+                required.dispatchEvent(new Event("input", { bubbles: true }));
+                message.textContent = "اقتراح للمراجعة قبل الحفظ.";
+              };
+              message.append(use);
+            }
+          } catch (error) {
+            message.textContent = error.message || "تعذّر اقتراح المطلوب.";
+          } finally {
+            button.disabled = false;
+          }
+          return;
+        }
         const template =
           RECITATION_TEMPLATES[button.dataset.recitationTemplate];
         if (template) appendRequired(form.elements.required, template);

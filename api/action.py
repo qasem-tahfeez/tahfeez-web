@@ -21,7 +21,7 @@ class handler(CloudHandler):
             payload = self.read_action()
             if isinstance(payload, dict) and payload.get("action") == "parent_login":
                 return self.parent_login(load_cloud(), payload, self.allow_parent_attempt)
-            if isinstance(payload, dict) and payload.get("action") == "preview_recitation":
+            if isinstance(payload, dict) and payload.get("action") in ("preview_recitation", "suggest_assignment"):
                 return self.preview(load_cloud(), payload)
             self.send_json(200, update_cloud(lambda state: self.change_state(state, payload)))
         except Exception as error:

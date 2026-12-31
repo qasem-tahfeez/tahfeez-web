@@ -1,6 +1,6 @@
 import { createReports } from "./reports.js?v=1";
 import { renderStudentHistory, showHistory } from "./student-history.js?v=4";
-import { createRecitationView } from "./recitation.js?v=reports-1";
+import { createRecitationView } from "./recitation.js?v=suggestion-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=plain-1";
 
 const DAYS = [
@@ -142,6 +142,8 @@ function avatar(student) {
 let editingNote = null;
 let authorization = "";
 function showLogin(message = "") {
+  $("part-certificate").close();
+  $("part-exams").close();
   statusFilter = "";
   $("notice").hidden = true;
   cardSaves.clear();
@@ -373,18 +375,117 @@ function attendanceControl(day, student, editable) {
       .join("")}
   </div>`;
 }
-function openHistory(id) {
+let historyRequest = 0;
+async function openHistory(id) {
   const student = state.students.find((entry) => entry.id === id);
   if (!student) return;
+  const request = ++historyRequest;
+  const circle = state.circle_id;
+  let historyState = state;
+  let historyCriteria = criteriaFor;
+  let historyScore = dailyScore;
+  let historyDays = displayedDays;
+  if (student.transfers?.length) {
+    try {
+      const response = await apiFetch("/api/state?student_history=" + encodeURIComponent(id), {}, circle);
+      const history = await response.json();
+      if (request !== historyRequest || !ready || state.circle_id !== circle) return;
+      if (!response.ok) throw new Error(history.error || "تعذّر تحميل سجل الطالب.");
+      const { criteria, ...records } = history;
+      historyState = { ...state, closed_days: {} };
+      for (const [field, dates] of Object.entries(records)) {
+        historyState[field] = Object.fromEntries(Object.entries(dates).map(([day, value]) => [day, { [id]: value }]));
+      }
+      historyCriteria = day => criteria[iso(day)] ?? criteriaFor(day);
+      historyDays = week => [...new Set([...displayedDays(week),
+        ...Object.keys(criteria).map(parse).filter(day => iso(start(day)) === iso(week)).map(dayIndex),
+      ])].sort((a, b) => a - b);
+      historyScore = day => {
+        const key = iso(day);
+        const bits = historyState.records?.[key]?.[id];
+        if (!historyCriteria(day).length) return undefined;
+        if (["absent", "excused"].includes(historyState.attendance?.[key]?.[id])) return 0;
+        return bits?.reduce((total, bit) => total + bit, 0);
+      };
+    } catch (failure) {
+      if (request === historyRequest && ready) notifyUser(failure.message, "error");
+      return;
+    }
+  }
+  $("history-exams").onclick = () => {
+    const current = state.students.find(entry => entry.id === id);
+    if (current && state.circle_id === circle) openExams(current, circle);
+  };
   showHistory(student, {
-    state, selected, iso, parse, format, start, plus, dayIndex, DAYS, ATTENDANCE,
-    criteriaFor, dailyScore, displayedDays, scoreEditText, esc, evaluationEnabled,
-    homeworkMarkup: recitationView.homeworkMarkup,
+    state: historyState, selected, iso, parse, format, start, plus, dayIndex, DAYS, ATTENDANCE,
+    criteriaFor: historyCriteria, dailyScore: historyScore, displayedDays: historyDays, scoreEditText, esc,
+    evaluationEnabled: () => evaluationEnabled() || Boolean(student.transfers?.length),
+    homeworkMarkup: student.transfers?.length ? undefined : recitationView.homeworkMarkup,
     progressLabels: recitationView.progressLabels,
     initialTab: recitation && !rosterTab ? 2 : 0,
   });
 }
 $("history-close").onclick = () => $("history-modal").close();
+$("part-exam-close").onclick = () => $("part-exams").close();
+$("part-exams").addEventListener("close", () => {
+  $("part-exam-form").onsubmit = null;
+  $("part-exam-list").replaceChildren();
+});
+$("part-certificate-close").onclick = () => $("part-certificate").close();
+$("part-certificate").addEventListener("close", () => {
+  $("part-certificate-detail").textContent = $("part-certificate-id").textContent = "";
+});
+$("part-certificate-print").onclick = () => window.print();
+
+function openExams(student, circle) {
+  const form = $("part-exam-form");
+  const list = $("part-exam-list");
+  const message = $("part-exam-message");
+  const editable = Boolean(circle) && !student.archived && (state.is_admin || state.can_score);
+  const renderExams = exams => {
+    list.replaceChildren();
+    if (!exams.length) list.textContent = "لا توجد اختبارات مسجّلة.";
+    for (const exam of [...exams].sort((a, b) => b.date.localeCompare(a.date) || a.part - b.part)) {
+      const row = document.createElement("article");
+      const content = document.createElement("p");
+      content.textContent = `الجزء ${exam.part} · ${format(parse(exam.date))} · ${exam.score}/100 · ${exam.passed ? "ناجح" : "لم يجتز"}`;
+      row.append(content);
+      if (exam.passed) {
+        const certificate = document.createElement("button");
+        certificate.type = "button";
+        certificate.textContent = "عرض الشهادة";
+        certificate.onclick = () => {
+          $("part-certificate-detail").textContent =
+            `اجتاز ${student.name} اختبار الجزء ${exam.part} بدرجة ${exam.score} من 100 بتاريخ ${format(parse(exam.date))}.`;
+          $("part-certificate-id").textContent = `رقم السجل ${exam.id}`;
+          $("part-certificate").showModal();
+        };
+        row.append(certificate);
+      }
+      list.append(row);
+    }
+  };
+  form.reset();
+  form.hidden = !editable;
+  form.elements.date.value = iso(new Date());
+  message.textContent = "";
+  renderExams(student.part_exams ?? []);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!editable || !ready || busy || circle !== state.circle_id) return;
+    const fields = new FormData(form);
+    const saved = await act({
+      action: "save_part_exam", id: student.id, date: fields.get("date"),
+      part: Number(fields.get("part")), score: Number(fields.get("score")), minimum: Number(fields.get("minimum")),
+    });
+    if (!$("part-exams").open) return;
+    if (saved) {
+      renderExams(state.students.find(entry => entry.id === student.id)?.part_exams ?? []);
+      message.textContent = "تم حفظ نتيجة الاختبار.";
+    } else message.textContent = $("error").textContent || "تعذّر حفظ النتيجة.";
+  };
+  $("part-exams").showModal();
+}
 function saveKey(date, id) {
   return JSON.stringify([state.circle_id, date, id]);
 }
@@ -1808,12 +1909,14 @@ $("student-import-form").onsubmit = async (event) => {
 
 const profileDialog = $("student-profile-dialog");
 const profileForm = $("student-profile-form");
+const transferForm = $("student-transfer-form");
 let profileRequest = 0;
 let profileContext;
 profileDialog.addEventListener("close", () => {
   profileRequest++;
   profileContext = undefined;
   profileForm.reset();
+  transferForm.reset();
 });
 $("student-profile-close").onclick = () => profileDialog.close();
 
@@ -1827,6 +1930,12 @@ async function openStudentProfile(id) {
   const save = profileForm.querySelector("button[type=submit]");
   profileContext = undefined;
   profileForm.reset();
+  transferForm.hidden = true;
+  $("student-transfer-log").replaceChildren(...(student.transfers ?? []).map(transfer => {
+    const row = document.createElement("li");
+    row.textContent = `${format(parse(transfer.date))} · من ${transfer.from} إلى ${transfer.to}`;
+    return row;
+  }));
   save.disabled = true;
   message.textContent = "جارٍ تحميل البيانات…";
   $("student-profile-title").textContent = student.name;
@@ -1840,6 +1949,10 @@ async function openStudentProfile(id) {
       field.value = data.profile[field.name] ?? "";
     }
     profileContext = { id, circle };
+    const destinations = Object.entries(state.circles).filter(([key]) => key !== circle);
+    $("student-transfer-circle").replaceChildren(new Option("اختر الحلقة الجديدة", ""),
+      ...destinations.map(([key, name]) => new Option(name, key)));
+    transferForm.hidden = state.is_admin !== true || student.archived || !destinations.length;
     message.textContent = "";
     save.disabled = false;
   } catch (failure) {
@@ -1864,6 +1977,25 @@ profileForm.onsubmit = async (event) => {
     }
   } finally {
     save.disabled = false;
+  }
+};
+transferForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (!profileContext || profileContext.circle !== state.circle_id || busy) return;
+  const { id, circle } = profileContext;
+  const choice = $("student-transfer-circle");
+  const destination = choice.value;
+  if (!destination) return;
+  if (!await confirmAction({
+    title: "نقل الطالب",
+    message: `ينتقل الطالب وسجلّه إلى «${choice.selectedOptions[0].textContent}».`,
+    accept: "نقل الطالب",
+  })) return;
+  if (await act({ action: "transfer_student", id, source: circle, destination })) {
+    profileDialog.close();
+    $("student-directory-message").textContent = "تم نقل الطالب وسجلّه.";
+  } else {
+    $("student-profile-message").textContent = $("student-directory-message").textContent || "تعذّر نقل الطالب.";
   }
 };
 $("download-student-data").onclick = async (event) => {
@@ -2098,6 +2230,10 @@ function showTeacherLogin(message = "") {
   $("parent-activity").onclick = null;
   $("parent-history-month").onchange = null;
   $("parent-history-month").replaceChildren();
+  $("parent-exams").onclick = null;
+  $("parent-exams").hidden = true;
+  $("part-certificate").close();
+  $("part-exams").close();
   $("login-form").hidden = false;
   $("login-error").textContent = message;
   $("login-user").focus();
@@ -2122,7 +2258,9 @@ function showParentView(data) {
   $("parent-login-form").reset();
   $("parent-student-name").textContent = data.name;
   $("parent-circle").textContent = data.circle;
-  const student = { id: "student", name: data.name };
+  const student = { id: "student", name: data.name, part_exams: data.part_exams };
+  $("parent-exams").hidden = !student.part_exams?.length;
+  $("parent-exams").onclick = () => openExams(student);
   const history = Object.fromEntries(["attendance", "recited", "homework"].map(field => {
     const entries = data.history?.[field] ?? Object.fromEntries(
       (data[field] ?? []).map(({ date, value }) => [date, value]),
