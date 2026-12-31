@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from tracker.access import AccessError, apply_access_action, public_state
 from tracker.cloud_http import CloudHandler
@@ -33,8 +34,10 @@ class ParentAccessTest(unittest.TestCase):
         apply_access_action(self.state, actor, self.state,
                             {"action": "set_parent_access", "enabled": enabled}, None)
 
-    def login(self, identity, allow_attempt=lambda: True):
-        self.handler.parent_login(self.state, {"identity_number": identity}, allow_attempt)
+    def login(self, identity, allow_attempt=lambda: True, *, include_history=False):
+        self.handler.parent_login(
+            self.state, {"identity_number": identity, "include_history": include_history}, allow_attempt,
+        )
         return self.responses[-1][1]
 
     def test_default_denial_and_qasem_only_switch(self):
@@ -75,3 +78,17 @@ class ParentAccessTest(unittest.TestCase):
         first["archived"] = True
         with self.assertRaises(AccessError):
             self.login("0042")
+
+    def test_history_keeps_complete_months_without_private_fields(self):
+        self.set_access(QASEM, True)
+        today = date.today()
+        dates = [today.replace(day=day).isoformat() for day in range(1, 13)]
+        self.state["attendance"] = {
+            day: {"one": "present", "two": "absent"} for day in dates
+        }
+        self.state["attendance"]["2000-01-01"] = {"one": "present"}
+        self.state["records"] = {dates[0]: {"one": [1]}}
+        response = self.login("0042", include_history=True)
+        self.assertEqual(len(response["attendance"]), 10)
+        self.assertEqual(set(response["history"]), {"attendance", "recited", "homework"})
+        self.assertEqual(response["history"]["attendance"], dict.fromkeys(dates, "present"))

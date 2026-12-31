@@ -2,13 +2,18 @@ const tabs = ["نظرة عامة", "الحضور", "التسميع", "النقا
 const sessions = ["recited", "homework", "notes", "recitation_due", "homework_progress"];
 const fields = [...sessions, "attendance", "records", "score_edits"];
 
-export function showHistory(student, {
+export function showHistory(student, options) {
+  renderStudentHistory(document.getElementById("student-history"), student, options);
+  document.getElementById("history-heading").textContent = "سجلّ " + student.name;
+  document.getElementById("history-modal").showModal();
+}
+
+export function renderStudentHistory(root, student, {
   state, selected, iso, parse, format, start, plus, dayIndex, DAYS, ATTENDANCE,
-  criteriaFor, dailyScore, displayedDays, scoreEditText, esc, evaluationEnabled,
-  homeworkMarkup, progressLabels, initialTab,
+  criteriaFor = () => [], dailyScore = () => undefined, displayedDays, scoreEditText = () => "", esc,
+  evaluationEnabled = () => false, homeworkMarkup, progressLabels = {}, initialTab = 0,
+  showPoints = true,
 }) {
-  const modal = document.getElementById("history-modal");
-  const root = document.getElementById("student-history");
   const id = student.id;
   const get = (field, date) => state[field]?.[date]?.[id];
   const dates = [...new Set(fields.flatMap(field => Object.keys(state[field] || {})
@@ -18,13 +23,13 @@ export function showHistory(student, {
   const upcoming = dates.slice().reverse().find(d => d >= today && get("homework", d)
     && !get("homework_progress", d) && !get("recited", d));
   const lessons = dates.filter(d => sessions.some(f => get(f, d)));
-  const weeks = [...new Set(dates.filter(d => ["attendance","records","score_edits"].some(f => get(f,d) != null))
+  const weeks = showPoints ? [...new Set(dates.filter(d => ["attendance","records","score_edits"].some(f => get(f,d) != null))
     .map(d => iso(start(parse(d)))))].map(key => {
     const days = displayedDays(parse(key)).map(i => plus(parse(key), i)).filter(day => !state.closed_days?.[iso(day)]);
     const scores = days.map(day => dailyScore(day, id)).filter(v => v !== undefined);
     return {key, days, total: scores.length ? scores.reduce((a,b) => a+b,0) : null,
       max: days.reduce((n,day) => n + criteriaFor(day).length,0)};
-  });
+  }) : [];
   const monthKey = d => d.slice(0,7);
   const months = [...new Set([monthKey(iso(selected)), ...dates.map(monthKey)])].sort().reverse();
   let month = monthKey(iso(selected));
@@ -54,7 +59,7 @@ export function showHistory(student, {
       ${!lesson && evaluationEnabled() && items.length ? line("النقاط", missed ? "لا ينطبق" : score == null ? "لم يُقيّم" : "\u2066"+score+" / "+items.length+"\u2069") : ""}
       ${marks}
       ${line("ما تم تسميعه", get("recited",d))}
-      ${required ? homeworkMarkup(d, student, required) : line("الإنجاز",progressLabels[get("homework_progress",d)])}
+      ${required ? (homeworkMarkup?.(d, student, required) ?? line("مطلوب الجلسة", required)) : line("الإنجاز",progressLabels[get("homework_progress",d)])}
       ${line("المطلوب القادم",due && !state.closed_days?.[due] && get("homework",due))}
       ${line("ملاحظة",get("notes",d))}
       ${lesson ? "" : line("آخر تعديل",scoreEditText(get("score_edits",d)))}</div>`;
@@ -96,7 +101,7 @@ export function showHistory(student, {
       (next || empty("لا يوجد مطلوب قادم مسجّل."));
   }
   function render() {
-    root.innerHTML = `<div class="sh-tabs">${tabs.map((label,i)=>`<button data-tab="${i}" aria-pressed="${tab===i}">${label}</button>`).join("")}</div><div class="sh-content">${content()}</div>`;
+    root.innerHTML = `<div class="sh-tabs">${tabs.slice(0, showPoints ? 4 : 3).map((label,i)=>`<button data-tab="${i}" aria-pressed="${tab===i}">${label}</button>`).join("")}</div><div class="sh-content">${content()}</div>`;
   }
   root.onclick = e => {
     const button = e.target.closest("button");
@@ -114,7 +119,5 @@ export function showHistory(student, {
     render();
     root.querySelector("select").focus({preventScroll:true});
   };
-  document.getElementById("history-heading").textContent = "سجلّ " + student.name;
   render();
-  modal.showModal();
 }

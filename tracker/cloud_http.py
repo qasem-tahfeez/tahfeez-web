@@ -103,7 +103,9 @@ class CloudHandler(BaseHTTPRequestHandler):
             raise AccessError(403, "دخول وليّ الأمر غير متاح حاليًا.")
         if not allow_attempt():
             raise AccessError(429, "محاولات كثيرة. حاول مجددًا بعد دقيقة.")
-        self.send_json(200, parent_student_view(state, payload.get("identity_number")))
+        self.send_json(200, parent_student_view(
+            state, payload.get("identity_number"), include_history=payload.get("include_history") is True,
+        ))
 
     def change_state(self, state, payload):
         """Authorize the write and return only the current user's circle data."""

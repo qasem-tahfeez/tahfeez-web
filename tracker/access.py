@@ -1,6 +1,7 @@
 """Circle selection and account permissions shared by both deployments."""
 
 import base64
+from datetime import date
 from hashlib import pbkdf2_hmac
 from hmac import compare_digest
 import re
@@ -91,7 +92,7 @@ def parent_access_enabled(state):
     return state.get("parent_access_enabled") is True
 
 
-def parent_student_view(state, identity_number):
+def parent_student_view(state, identity_number, *, include_history=False):
     digits = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
     identity = identity_number.strip().translate(digits) if isinstance(identity_number, str) else ""
     if not re.fullmatch(r"[0-9]{1,32}", identity):
@@ -112,11 +113,22 @@ def parent_student_view(state, identity_number):
     circle = without_closed_days(circle)
     student_id = student["id"]
     response = {"name": student["name"], "circle": name}
+    history = {}
+    today = date.today()
+    first_month = today.month + 1
+    first_year = today.year - 1
+    if first_month == 13:
+        first_month, first_year = 1, today.year
+    first_day = date(first_year, first_month, 1).isoformat()
     for field in ("attendance", "recited", "homework"):
         entries = [{"date": day, "value": values[student_id]}
                    for day, values in sorted(circle.get(field, {}).items(), reverse=True)
                    if values.get(student_id)]
         response[field] = entries[:10]
+        if include_history:
+            history[field] = {entry["date"]: entry["value"] for entry in entries if entry["date"] >= first_day}
+    if include_history:
+        response["history"] = history
     return response
 
 

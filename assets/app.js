@@ -1,5 +1,5 @@
 import { createReports } from "./reports.js?v=1";
-import { showHistory } from "./student-history.js?v=1";
+import { renderStudentHistory, showHistory } from "./student-history.js?v=2";
 import { createRecitationView } from "./recitation.js?v=reports-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=plain-1";
 
@@ -2095,6 +2095,7 @@ function showTeacherLogin(message = "") {
   $("parent-student-name").textContent = "";
   $("parent-circle").textContent = "";
   $("parent-activity").replaceChildren();
+  $("parent-activity").onclick = $("parent-activity").onchange = null;
   $("login-form").hidden = false;
   $("login-error").textContent = message;
   $("login-user").focus();
@@ -2119,34 +2120,19 @@ function showParentView(data) {
   $("parent-login-form").reset();
   $("parent-student-name").textContent = data.name;
   $("parent-circle").textContent = data.circle;
-  $("parent-activity").replaceChildren();
-  for (const [field, title] of [
-    ["attendance", "آخر سجلات الحضور"],
-    ["recited", "آخر التسميعات"],
-    ["homework", "الواجبات المسجّلة"],
-  ]) {
-    const section = document.createElement("section");
-    const heading = document.createElement("h2");
-    heading.textContent = title;
-    section.append(heading);
-    if (data[field].length) {
-      const list = document.createElement("ul");
-      for (const { date, value } of data[field]) {
-        const item = document.createElement("li");
-        const day = document.createElement("time");
-        day.dateTime = date;
-        day.textContent = format(parse(date));
-        item.append(day, field === "attendance" ? ATTENDANCE[value] || value : value);
-        list.append(item);
-      }
-      section.append(list);
-    } else {
-      const empty = document.createElement("p");
-      empty.textContent = "لا توجد سجلات.";
-      section.append(empty);
-    }
-    $("parent-activity").append(section);
-  }
+  const student = { id: "student", name: data.name };
+  const history = Object.fromEntries(["attendance", "recited", "homework"].map(field => {
+    const entries = data.history?.[field] ?? Object.fromEntries(
+      (data[field] ?? []).map(({ date, value }) => [date, value]),
+    );
+    return [field, Object.fromEntries(
+      Object.entries(entries).map(([day, value]) => [day, { [student.id]: value }]),
+    )];
+  }));
+  renderStudentHistory($("parent-activity"), student, {
+    state: history, selected: new Date(), iso, parse, format, plus, dayIndex, DAYS, ATTENDANCE,
+    esc, showPoints: false,
+  });
   $("parent-view").hidden = false;
   $("parent-student-name").focus();
 }
@@ -2172,7 +2158,11 @@ $("parent-login-form").onsubmit = async (event) => {
       cache: "no-store",
       credentials: "omit",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "parent_login", identity_number: $("parent-identity").value }),
+      body: JSON.stringify({
+        action: "parent_login",
+        identity_number: $("parent-identity").value,
+        include_history: true,
+      }),
     });
     const data = await response.json();
     if (!$("parent-login-form").hidden) {
