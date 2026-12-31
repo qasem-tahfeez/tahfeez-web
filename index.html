@@ -5,32 +5,52 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>سجلّ التحفيظ | تقييم الطلاب</title>
     <script src="/assets/theme.js?v=palette-3"></script>
-    <link rel="stylesheet" href="/assets/styles.css?v=reports-1" />
+    <link rel="stylesheet" href="/assets/styles.css?v=parent-access-1" />
     <link rel="stylesheet" href="/assets/theme.css?v=palette-3" />
-    <script type="module" src="/assets/app.js?v=reports-2"></script>
+    <script type="module" src="/assets/app.js?v=parent-access-1"></script>
   </head>
   <body>
     <section id="login">
-      <form id="login-form" class="login-card">
+      <div class="login-card" id="login-card">
         <div class="login-logo"><svg width="42" height="44" viewBox="0 0 42 44" aria-hidden="true"><path fill="currentColor" d="M2 12Q13 12 20 18V40Q13 34 2 34M40 12Q29 12 22 18V40Q29 34 40 34"/><path fill="#dfac4f" d="M21 0Q22 8 30 9Q22 10 21 17Q20 10 12 9Q20 8 21 0"/></svg>سجلّ التحفيظ</div>
-        <h1>تسجيل الدخول</h1>
-        <label for="login-user">اسم المستخدم</label>
-        <input
-          id="login-user"
-          autocomplete="username"
-          autocapitalize="none"
-          required
-        />
-        <label for="login-password">كلمة المرور</label>
-        <input
-          id="login-password"
-          type="password"
-          autocomplete="current-password"
-          required
-        />
-        <button id="login-submit" class="primary" disabled>دخول</button>
-        <p id="login-error" class="danger" role="alert"></p>
-      </form>
+        <form id="login-form">
+          <h1>تسجيل الدخول</h1>
+          <label for="login-user">اسم المستخدم</label>
+          <input
+            id="login-user"
+            autocomplete="username"
+            autocapitalize="none"
+            required
+          />
+          <label for="login-password">كلمة المرور</label>
+          <input
+            id="login-password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+          <button id="login-submit" class="primary" disabled>دخول</button>
+          <p id="login-error" class="danger" role="alert"></p>
+          <button id="parent-login-open" type="button" hidden>تسجيل دخول وليّ الأمر</button>
+        </form>
+        <form id="parent-login-form" hidden>
+          <h1>تسجيل دخول وليّ الأمر</h1>
+          <label for="parent-identity">رقم هوية الطالب</label>
+          <input id="parent-identity" type="text" inputmode="numeric" dir="ltr"
+                 autocomplete="off" maxlength="32" required />
+          <button id="parent-login-submit" class="primary">دخول</button>
+          <p id="parent-login-error" class="danger" role="alert"></p>
+          <button id="teacher-login-open" type="button">العودة لدخول المعلم</button>
+        </form>
+        <section id="parent-view" aria-labelledby="parent-student-name" hidden>
+          <div class="row between">
+            <h1 id="parent-student-name" tabindex="-1"></h1>
+            <button id="parent-logout" type="button">خروج</button>
+          </div>
+          <p id="parent-circle" class="muted"></p>
+          <div id="parent-activity"></div>
+        </section>
+      </div>
     </section>
     <div id="app" hidden>
       <header>
@@ -110,6 +130,14 @@
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
                 <path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/>
               </svg>تقارير
+            </button>
+            <button id="adminTab" aria-pressed="false" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9Z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+              الإدارة
             </button>
           </nav>
           <div class="header-actions">
@@ -596,8 +624,9 @@
             أيام التسميع
           </button>
           <button id="recitation-tools-tab" aria-pressed="false">أدوات التسميع</button>
-          <button id="circles-tab" aria-pressed="false">الحلقات</button>
-          <button id="accounts-tab" aria-pressed="false">المستخدمون</button>
+          <button id="circles-tab" aria-pressed="false" hidden>الحلقات</button>
+          <button id="accounts-tab" aria-pressed="false" hidden>المستخدمون</button>
+          <button id="parent-access-tab" aria-pressed="false" hidden>الإعدادات</button>
         </div>
         <section id="appearance-settings" hidden>
           <fieldset class="appearance-options">
@@ -730,6 +759,13 @@
             مفعّل</label
           >
           <button class="primary">حفظ المستخدم</button>
+        </form>
+        <form id="parent-access-form" class="admin-form" hidden>
+          <label class="row repeat">
+            <input id="parent-access-enabled" type="checkbox" /> تفعيل دخول وليّ الأمر
+          </label>
+          <p class="muted">عند التفعيل، يمكن فتح صفحة متابعة الطالب برقم هويته.</p>
+          <button class="primary">حفظ الإعداد</button>
         </form>
         <p id="message" role="alert" class="danger"></p>
       </section>

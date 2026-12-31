@@ -8,7 +8,8 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, quote, urlsplit
 
 from .reports import build_report, report_excel
-from .access import reports_allowed, AccessError, apply_access_action, authenticate, public_state, select_circle
+from .access import (AccessError, apply_access_action, authenticate, parent_access_enabled,
+                     parent_student_view, public_state, reports_allowed, select_circle)
 from .excel_report import monthly_workbook_bytes, requested_month, requested_week, student_workbook_bytes, workbook_bytes
 from .student_profiles import read_profile
 from .monthly_messages import monthly_messages, recitation_preview
@@ -16,6 +17,8 @@ from .mobile_sync import sync_action
 
 
 MAX_ACTION_BYTES = 512 * 1024
+PARENT_ATTEMPTS = 10
+PARENT_ATTEMPT_WINDOW = 60
 
 
 API_METHODS = {"/api/state": "GET", "/api/action": "POST", "/api/download": "GET"}
@@ -58,15 +61,17 @@ class CloudHandler(BaseHTTPRequestHandler):
         secret = os.environ.get("TAHFEEZ_PASSWORD") or None
         if self.require_password and secret is None:
             raise AccessError(503, "اضبط TAHFEEZ_PASSWORD في إعدادات Vercel.")
-        owner = os.environ.get("TAHFEEZ_USERNAME", self.default_owner)
+        owner = os.environ.get("TAHFEEZ_USERNAME", self.default_owner if secret else "qasem")
         return authenticate(state, self.headers.get("Authorization", ""), owner, secret)
 
     def requested_circle(self):
         return self.headers.get("X-Tahfeez-Circle", "")
 
     def visible_state(self, state):
-        actor = self.actor(state)
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        if "parent_access" in query:
+            return {"enabled": parent_access_enabled(state)}
+        actor = self.actor(state)
         if "report" in query or "month" in query:
             self.require_reports(actor)
         if "report" in query:
@@ -92,6 +97,13 @@ class CloudHandler(BaseHTTPRequestHandler):
     def preview(self, state, payload):
         select_circle(state, self.actor(state), self.requested_circle())
         self.send_json(200, recitation_preview(payload.get("recited")))
+
+    def parent_login(self, state, payload, allow_attempt):
+        if not parent_access_enabled(state):
+            raise AccessError(403, "دخول وليّ الأمر غير متاح حاليًا.")
+        if not allow_attempt():
+            raise AccessError(429, "محاولات كثيرة. حاول مجددًا بعد دقيقة.")
+        self.send_json(200, parent_student_view(state, payload.get("identity_number")))
 
     def change_state(self, state, payload):
         """Authorize the write and return only the current user's circle data."""

@@ -83,6 +83,43 @@ def reports_allowed(actor):
     return actor["admin"] or actor.get("can_reports") is True
 
 
+def is_qasem(actor):
+    return actor["admin"] and actor["username"] == "qasem"
+
+
+def parent_access_enabled(state):
+    return state.get("parent_access_enabled") is True
+
+
+def parent_student_view(state, identity_number):
+    digits = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+    identity = identity_number.strip().translate(digits) if isinstance(identity_number, str) else ""
+    if not re.fullmatch(r"[0-9]{1,32}", identity):
+        raise ValueError("أدخل رقم هوية الطالب بالأرقام.")
+    match = None
+    for key, name in circle_names(state).items():
+        circle = state if key == DEFAULT_CIRCLE else state["circles"][key]
+        for student in circle["students"]:
+            saved = student.get("profile", {}).get("identity_number", "")
+            if student.get("archived") or saved.strip().translate(digits) != identity:
+                continue
+            if match is not None:
+                raise AccessError(404, "تعذّر العثور على ملف الطالب. راجع إدارة المركز.")
+            match = (name, circle, student)
+    if match is None:
+        raise AccessError(404, "تعذّر العثور على ملف الطالب. راجع إدارة المركز.")
+    name, circle, student = match
+    circle = without_closed_days(circle)
+    student_id = student["id"]
+    response = {"name": student["name"], "circle": name}
+    for field in ("attendance", "recited", "homework"):
+        entries = [{"date": day, "value": values[student_id]}
+                   for day, values in sorted(circle.get(field, {}).items(), reverse=True)
+                   if values.get(student_id)]
+        response[field] = entries[:10]
+    return response
+
+
 def public_account(username, account):
     return {"username": username, "can_reports": account.get("can_reports", True), **{key: account[key] for key in ("enabled", "can_score", "circles")}}
 
@@ -117,6 +154,9 @@ def public_state(state, actor, requested):
     response["quran_pages"] = PAGE_STARTS
     response["recitation_ranges"] = recitation_ranges(circle)
     response["needs_onboarding"] = actor["admin"] and needs_onboarding(state)
+    response["can_administer"] = is_qasem(actor)
+    if response["can_administer"]:
+        response["parent_access_enabled"] = parent_access_enabled(state)
     if actor["admin"]:
         response["accounts"] = [public_account(name, account)
                                 for name, account in sorted(state.get("accounts", {}).items())]
@@ -129,6 +169,14 @@ def apply_access_action(state, actor, selected, payload, apply_score_action):
     action = payload.get("action")
     if not isinstance(action, str):
         raise ValueError("الأمر غير معروف.")
+    if action == "set_parent_access":
+        if not is_qasem(actor):
+            raise AccessError(403, "هذا الإعداد متاح لحساب قاسم فقط.")
+        enabled = payload.get("enabled")
+        if type(enabled) is not bool:
+            raise ValueError("اختر حالة دخول وليّ الأمر.")
+        state["parent_access_enabled"] = enabled
+        return None
     if action == "save_student_profile":
         return save_profiles(selected, [payload])
     if action == "import_student_profiles":

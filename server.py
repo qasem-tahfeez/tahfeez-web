@@ -7,10 +7,11 @@ import webbrowser
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 from urllib.parse import unquote, urlparse
 
 from tracker.access import AccessError
-from tracker.cloud_http import CloudHandler
+from tracker.cloud_http import CloudHandler, PARENT_ATTEMPTS, PARENT_ATTEMPT_WINDOW
 from tracker.excel_report import workbook_bytes
 from tracker.scoring import initial_state
 
@@ -20,6 +21,8 @@ STORAGE = Path(os.environ.get('TAHFEEZ_DATA_DIR', str(ROOT))).resolve()
 DATA = STORAGE / "بيانات_التقييم.json"
 BOOK = STORAGE / "تقييم_الطلاب.xlsx"
 LOCK = Lock()
+PARENT_ATTEMPT_LOCK = Lock()
+PARENT_ATTEMPTS_BY_ADDRESS = {}
 STATIC_FILES = {
     "/": ("index.html", "text/html"),
     "/assets/student-history.js": ("assets/student-history.js", "text/javascript"),
@@ -56,6 +59,19 @@ def atomic_write(path, content):
 class Handler(CloudHandler):
     require_password = False
     default_owner = "admin"
+
+    def allow_parent_attempt(self):
+        address = self.client_address[0]
+        now = monotonic()
+        with PARENT_ATTEMPT_LOCK:
+            expired = [key for key, (expires, _) in PARENT_ATTEMPTS_BY_ADDRESS.items() if expires <= now]
+            for key in expired:
+                del PARENT_ATTEMPTS_BY_ADDRESS[key]
+            expires, count = PARENT_ATTEMPTS_BY_ADDRESS.get(address, (now + PARENT_ATTEMPT_WINDOW, 0))
+            if count >= PARENT_ATTEMPTS:
+                return False
+            PARENT_ATTEMPTS_BY_ADDRESS[address] = (expires, count + 1)
+        return True
 
     def send_static_file(self, path):
         name, content_type = STATIC_FILES[path]
@@ -96,6 +112,10 @@ class Handler(CloudHandler):
             return
         try:
             payload = self.read_action()
+            if isinstance(payload, dict) and payload.get("action") == "parent_login":
+                with LOCK:
+                    state = load()
+                return self.parent_login(state, payload, self.allow_parent_attempt)
             if isinstance(payload, dict) and payload.get("action") == "preview_recitation":
                 return self.preview(load(), payload)
             with LOCK:

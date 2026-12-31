@@ -745,11 +745,31 @@ form button.primary {
   display: block;
   font-weight: 600;
 }
-#login-form input {
+#login-card form input {
   margin: 5px 0 14px;
 }
-#login-error {
+#login-error,
+#parent-login-error {
   margin-top: 12px;
+}
+#parent-login-open,
+#teacher-login-open {
+  width: 100%;
+}
+#login-card:has(#parent-view:not([hidden])) {
+  width: min(100%, 620px);
+}
+#parent-activity section {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 14px;
+}
+#parent-activity ul {
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+#parent-activity time {
+  display: inline-block;
+  margin-inline-end: .5em;
 }
 /* Keep navigation, circle tools and account actions visually distinct. */
 header {
@@ -2055,6 +2075,7 @@ header nav button[aria-pressed="true"] {
 @media(max-width:1119px) {
   header nav:has(#reportsTab:not([hidden])) { grid-template-columns:repeat(5,minmax(0,1fr)); }
   header nav:has(#reportsTab:not([hidden])) button { white-space:normal; padding-inline:2px; line-height:1.35; }
+  #adminTab { grid-column: 1 / -1; }
 }
 #reports-page { min-width:0; margin-block:16px; }
 .rp-controls, #rp-output {

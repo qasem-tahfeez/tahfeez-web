@@ -69,6 +69,8 @@ function error(message) {
 let recitation = false;
 let rosterTab = false;
 let reportsTab = false;
+let adminOpen = false;
+const adminTabs = ["accounts", "circles", "parent-access"];
 const canReport = () => state.is_admin === true || state.can_reports === true;
 const reports = createReports({ $, iso, parse, plus, start, esc, apiFetch, saveExcelFile, notifyUser });
 let weekly = false,
@@ -171,6 +173,7 @@ function showLogin(message = "") {
   $("login-error").textContent = message;
   $("login-password").value = "";
   $("login-user").focus();
+  void refreshParentAccess();
 }
 async function apiFetch(path, options = {}, circle = state.circle_id) {
   const headers = { ...options.headers, "X-Tahfeez-Login": "form" };
@@ -1180,6 +1183,7 @@ function render() {
   );
   $("active-circle").value = state.circle_id;
   $("settings").hidden = !canManageCircle();
+  $("adminTab").hidden = state.can_administer !== true;
   $("logout").hidden = !authorization;
   if (!canReport()) reportsTab = false;
   $("download").hidden = !canReport();
@@ -1334,7 +1338,8 @@ function updateNavigation() {
   const settingsOpen = !$("modal").hidden;
   const inTracker = !settingsOpen && !rosterTab && !reportsTab;
   $("reportsTab").setAttribute("aria-pressed", !settingsOpen && reportsTab);
-  $("settings").setAttribute("aria-pressed", settingsOpen);
+  $("settings").setAttribute("aria-pressed", settingsOpen && !adminOpen);
+  $("adminTab").setAttribute("aria-pressed", settingsOpen && adminOpen);
   $("studentsTab").setAttribute("aria-pressed", !settingsOpen && rosterTab);
   $("todayTab").setAttribute("aria-pressed", inTracker && !weekly && !recitation);
   $("weekTab").setAttribute("aria-pressed", inTracker && weekly);
@@ -1343,6 +1348,7 @@ function updateNavigation() {
 
 function closeSettings() {
   $("modal").hidden = true;
+  adminOpen = false;
   updateNavigation();
   $("tracker-page").hidden = false;
 }
@@ -1356,8 +1362,11 @@ function showSettingsTab(tab) {
     weekdays: "weekdays-form",
     "recitation-settings": "recitation-settings-form",
     "recitation-tools": "recitation-tools-form",
+    "parent-access": "parent-access-form",
   };
   for (const [name, panel] of Object.entries(panels)) {
+    $(name + "-tab").hidden = adminTabs.includes(name) !== adminOpen ||
+      (name === "criteria" && !evaluationEnabled());
     $(panel).hidden = name !== tab;
     $(name + "-tab").setAttribute("aria-pressed", name === tab);
   }
@@ -1525,22 +1534,24 @@ function loadCriteriaDates() {
     $("criteria-day").value = iso(selected);
   loadCriteriaEditor();
 }
-function openSettings(tab) {
+function openSettings(tab = "evaluation") {
   if (!ready || busy || !canManageCircle()) return;
-  $("modalTitle").textContent = "إعدادات · " + (state.circles[state.circle_id] || "");
+  const admin = adminTabs.includes(tab);
+  if (admin && state.can_administer !== true) return;
+  adminOpen = admin;
+  $("modalTitle").textContent = admin ? "الإدارة" : "إعدادات · " + (state.circles[state.circle_id] || "");
   $("evaluation-enabled").checked = evaluationEnabled();
   $("criteria-tab").hidden = !evaluationEnabled();
   loadCriteriaDates();
   loadWeekdayEditor();
   loadRecitationEditor();
   loadRecitationTools();
-  const admin = state.is_admin === true;
-  $("circles-tab").hidden = $("accounts-tab").hidden = !admin;
   if (admin) {
     loadCircleEditor();
     loadAccountEditor();
+    $("parent-access-enabled").checked = state.parent_access_enabled === true;
   }
-  showSettingsTab(!admin && ["circles", "accounts"].includes(tab) ? "evaluation" : tab || "evaluation");
+  showSettingsTab(tab);
   $("tracker-page").hidden = true;
   $("modal").hidden = false;
   updateNavigation();
@@ -1627,12 +1638,20 @@ $("evaluation-form").onsubmit = async (event) => {
   }
 };
 $("settings").onclick = () => openSettings();
+$("adminTab").onclick = () => openSettings("accounts");
 $("appearance-settings").addEventListener("change", event => {
   if (event.target.name === "density" && ready) render();
 });
 $("criteria-tab").onclick = () => showSettingsTab("criteria");
 $("circles-tab").onclick = () => showSettingsTab("circles");
 $("accounts-tab").onclick = () => showSettingsTab("accounts");
+$("parent-access-tab").onclick = () => showSettingsTab("parent-access");
+$("parent-access-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (state.can_administer !== true) return;
+  await act({ action: "set_parent_access", enabled: $("parent-access-enabled").checked });
+  $("parent-access-enabled").checked = state.parent_access_enabled === true;
+};
 $("criteria-day").onchange = loadCriteriaEditor;
 $("criteria-add").onclick = () => appendCriterion()?.focus();
 $("criteria-form").onsubmit = async (event) => {
@@ -2031,7 +2050,7 @@ $("active-circle").onchange = async (event) => {
     await loadState(circle);
     if (!$("modal").hidden) {
       busy = false;
-      openSettings();
+      openSettings(adminOpen ? "accounts" : "evaluation");
     }
     error("");
   } catch (failure) {
@@ -2067,6 +2086,114 @@ $("login-form").onsubmit = async (event) => {
     $("login-submit").disabled = false;
   }
 };
+
+function showTeacherLogin(message = "") {
+  $("parent-login-form").hidden = true;
+  $("parent-view").hidden = true;
+  $("parent-login-form").reset();
+  $("parent-login-error").textContent = "";
+  $("parent-student-name").textContent = "";
+  $("parent-circle").textContent = "";
+  $("parent-activity").replaceChildren();
+  $("login-form").hidden = false;
+  $("login-error").textContent = message;
+  $("login-user").focus();
+}
+
+async function refreshParentAccess() {
+  if ($("login").hidden) return;
+  let enabled = false;
+  try {
+    const response = await fetch("/api/state?parent_access", { cache: "no-store", credentials: "omit" });
+    enabled = response.ok && (await response.json()).enabled === true;
+  } catch {
+    // Keep the option hidden until the server confirms that it is enabled.
+  }
+  $("parent-login-open").hidden = !enabled;
+  if (!enabled && (!$("parent-login-form").hidden || !$("parent-view").hidden))
+    showTeacherLogin("دخول وليّ الأمر غير متاح حاليًا.");
+}
+
+function showParentView(data) {
+  $("parent-login-form").hidden = true;
+  $("parent-login-form").reset();
+  $("parent-student-name").textContent = data.name;
+  $("parent-circle").textContent = data.circle;
+  $("parent-activity").replaceChildren();
+  for (const [field, title] of [
+    ["attendance", "آخر سجلات الحضور"],
+    ["recited", "آخر التسميعات"],
+    ["homework", "الواجبات المسجّلة"],
+  ]) {
+    const section = document.createElement("section");
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    section.append(heading);
+    if (data[field].length) {
+      const list = document.createElement("ul");
+      for (const { date, value } of data[field]) {
+        const item = document.createElement("li");
+        const day = document.createElement("time");
+        day.dateTime = date;
+        day.textContent = format(parse(date));
+        item.append(day, field === "attendance" ? ATTENDANCE[value] || value : value);
+        list.append(item);
+      }
+      section.append(list);
+    } else {
+      const empty = document.createElement("p");
+      empty.textContent = "لا توجد سجلات.";
+      section.append(empty);
+    }
+    $("parent-activity").append(section);
+  }
+  $("parent-view").hidden = false;
+  $("parent-student-name").focus();
+}
+
+$("parent-login-open").onclick = () => {
+  if ($("login-submit").disabled) return;
+  $("login-form").hidden = true;
+  $("login-password").value = "";
+  $("parent-login-form").hidden = false;
+  $("parent-identity").focus();
+};
+$("teacher-login-open").onclick = $("parent-logout").onclick = () => showTeacherLogin();
+$("parent-login-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const submit = $("parent-login-submit");
+  if (submit.disabled) return;
+  submit.disabled = true;
+  $("teacher-login-open").disabled = true;
+  $("parent-login-error").textContent = "";
+  try {
+    const response = await fetch("/api/action", {
+      method: "POST",
+      cache: "no-store",
+      credentials: "omit",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "parent_login", identity_number: $("parent-identity").value }),
+    });
+    const data = await response.json();
+    if (!$("parent-login-form").hidden) {
+      if (response.ok) showParentView(data);
+      else if (response.status === 403) {
+        $("parent-login-open").hidden = true;
+        showTeacherLogin(data.error);
+      } else $("parent-login-error").textContent = data.error || "تعذّر تسجيل الدخول.";
+    }
+  } catch {
+    $("parent-login-error").textContent = "تعذّر الاتصال. حاول مجددًا.";
+  } finally {
+    submit.disabled = false;
+    $("teacher-login-open").disabled = false;
+  }
+};
+
+window.addEventListener("focus", refreshParentAccess);
+setInterval(() => {
+  if (!$("parent-login-form").hidden || !$("parent-view").hidden) void refreshParentAccess();
+}, 15000);
 const recitationView = createRecitationView({
   $,
   apiFetch,
@@ -2093,3 +2220,4 @@ if (document.body.hasAttribute("data-local-auto-login")) {
   }
 }
 $("login-submit").disabled = false;
+void refreshParentAccess();
