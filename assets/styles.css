@@ -2044,6 +2044,20 @@ header nav button[aria-pressed="true"] {
 .sh-content progress { display:block; width:100%; height:9px; margin-top:7px; accent-color:var(--green); }
 .sh-score progress { accent-color:#f2c967; }
 .sh-line span { color:var(--gray); }
+.sh-session {
+  margin-block: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--theme-surface, white);
+}
+.sh-session-header { display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; }
+.sh-session .sh-line { margin: 8px 0 0; }
+.sh-session .sh-line + .sh-line { border-block-start:1px solid var(--line); padding-block-start:8px; }
+.sh-session-badge { border-radius:999px; background:var(--theme-panel,#edf4f0); padding:3px 9px; font-size:.8rem; }
+.sh-session-done { color:#105c45; background:#def4eb; }
+.sh-session-absent { color:#932825; background:#ffebe9; }
+.sh-session-excused { color:#805109; background:#fff0cf; }
 .sh-calendar { grid-template-columns:repeat(7,minmax(0,1fr)); margin:16px 0; }
 .sh-calendar small { font-size:clamp(10px,2.8vw,13px); }
 .sh-calendar [aria-pressed=true] { outline:2px solid var(--green); outline-offset:-2px; }

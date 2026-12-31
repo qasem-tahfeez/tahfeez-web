@@ -42,7 +42,29 @@ export function renderStudentHistory(root, student, {
   const period = w => dateText(w.key)+" – "+dateText(iso(w.days.at(-1) || parse(w.key)));
   const points = w => w.total == null ? "لم يُقيّم" : `<bdi>${w.total} / ${w.max}</bdi>`;
   const meter = w => w.total == null || !w.max ? "" : `<progress max="${w.max}" value="${w.total}"></progress>`;
-  function detail(d, lesson = false) {
+  const inMonth = d => monthKey(d) === month;
+  function lessonCard(d) {
+    const attendance = get("attendance", d);
+    const recited = get("recited", d);
+    const progress = get("homework_progress", d);
+    const due = get("recitation_due", d);
+    const status = ["absent", "excused"].includes(attendance)
+      ? attendance : progress || (recited ? "done" : "recorded");
+    const badge = ATTENDANCE[status] || progressLabels[status] ||
+      (status === "done" ? "تم التسميع" : "جلسة مسجّلة");
+    const badgeStyle = ["done", "absent", "excused"].includes(status) ? status : "recorded";
+    return `<article class="sh-session">
+      <div class="sh-session-header">
+        <strong>${DAYS[dayIndex(parse(d))]} · ${dateText(d)}</strong>
+        <span class="sh-session-badge sh-session-${badgeStyle}">${esc(badge)}</span>
+      </div>
+      ${line("ما تم تسميعه", recited || "غير مسجّل")}
+      ${line("مطلوب الجلسة", get("homework", d) || "غير مسجّل")}
+      ${line("المطلوب القادم", due && !state.closed_days?.[due] && get("homework", due))}
+      ${line("ملاحظة", get("notes", d))}
+    </article>`;
+  }
+  function detail(d) {
     const day = parse(d);
     const status = get("attendance",d);
     const bits = get("records",d);
@@ -51,18 +73,18 @@ export function renderStudentHistory(root, student, {
     const required = get("homework",d);
     const missed = ["absent","excused"].includes(status);
     const items = criteriaFor(day);
-    const marks = !lesson && !missed && score !== undefined && Array.isArray(bits)
+    const marks = !missed && score !== undefined && Array.isArray(bits)
       ? items.map((name,i) => `<div>${bits[i] ? "✓" : "✕"} ${esc(name)}</div>`).join("") : "";
     return `<div class="history-day">
-      ${lesson ? "" : `<strong>${DAYS[dayIndex(day)]} · ${dateText(d)}</strong>`}
+      <strong>${DAYS[dayIndex(day)]} · ${dateText(d)}</strong>
       ${line("الحضور", ATTENDANCE[status] || "غير مسجّل")}
-      ${!lesson && evaluationEnabled() && items.length ? line("النقاط", missed ? "لا ينطبق" : score == null ? "لم يُقيّم" : "\u2066"+score+" / "+items.length+"\u2069") : ""}
+      ${evaluationEnabled() && items.length ? line("النقاط", missed ? "لا ينطبق" : score == null ? "لم يُقيّم" : "\u2066"+score+" / "+items.length+"\u2069") : ""}
       ${marks}
       ${line("ما تم تسميعه", get("recited",d))}
       ${required ? (homeworkMarkup?.(d, student, required) ?? line("مطلوب الجلسة", required)) : line("الإنجاز",progressLabels[get("homework_progress",d)])}
       ${line("المطلوب القادم",due && !state.closed_days?.[due] && get("homework",due))}
       ${line("ملاحظة",get("notes",d))}
-      ${lesson ? "" : line("آخر تعديل",scoreEditText(get("score_edits",d)))}</div>`;
+      ${line("آخر تعديل",scoreEditText(get("score_edits",d)))}</div>`;
   }
   function attendance() {
     const days = dates.filter(d => monthKey(d) === month);
@@ -88,16 +110,17 @@ export function renderStudentHistory(root, student, {
       return weeks.map((w,i) => `<details class="history-week" ${i===0?"open":""}><summary>${period(w)} · ${points(w)}${meter(w)}</summary>
         ${w.days.map(iso).filter(d => dates.includes(d)).map(d => detail(d)).join("")}</details>`).join("") || empty("لا توجد تقييمات بعد.");
     }
+    const picker = `<label class="sh-month">الشهر<select data-history-month>${months.map(m=>`<option value="${m}" ${m===month?"selected":""}>${m.split("-").reverse().join("\\")}</option>`).join("")}</select></label>`;
     if (tab === 2) {
-      const past = lessons.filter(d => d!==upcoming || sessions.some(f => f!=="homework" && get(f,d)));
-      return next + (past.map((d,i)=>`<details class="history-week" ${i===0?"open":""}><summary>${DAYS[dayIndex(parse(d))]} · ${dateText(d)} · ${progressLabels[get("homework_progress",d)] || (get("recited",d)?"تسميع":"مطلوب")}</summary>${detail(d,true)}</details>`).join("") || empty("لا توجد جلسات سابقة."));
+      const past = lessons.filter(d => inMonth(d) &&
+        (d !== upcoming || sessions.some(f => f !== "homework" && get(f, d))));
+      return next + picker + (past.map(lessonCard).join("") || empty("لا توجد جلسات تسميع في هذا الشهر."));
     }
-    const picker = `<label class="sh-month">الحضور حسب الشهر<select aria-label="شهر الحضور">${months.map(m=>`<option value="${m}" ${m===month?"selected":""}>${m.split("-").reverse().join("\\")}</option>`).join("")}</select></label>`;
     if (tab===1) return picker + attendance();
-    const latest = weeks.find(w => w.total !== null);
-    const heard = lessons.find(d => get("recited",d) && !["absent","excused"].includes(get("attendance",d)));
+    const latest = weeks.find(w => w.total !== null && w.days.some(d => inMonth(iso(d)) && dailyScore(d, id) !== undefined));
+    const heard = lessons.find(d => inMonth(d) && get("recited",d) && !["absent","excused"].includes(get("attendance",d)));
     return picker+attendance()+(latest ? `<div class="sh-score">آخر أسبوع مقيّم · ${period(latest)}<strong>${points(latest)} نقطة</strong>${meter(latest)}</div>` : "")+
-      (heard ? line("آخر تسميع · "+dateText(heard),get("recited",heard)) : empty("لا يوجد تسميع مسجّل."))+
+      (heard ? line("آخر تسميع · "+dateText(heard),get("recited",heard)) : empty("لا يوجد تسميع مسجّل في هذا الشهر."))+
       (next || empty("لا يوجد مطلوب قادم مسجّل."));
   }
   function render() {
@@ -114,10 +137,11 @@ export function renderStudentHistory(root, student, {
     root.querySelector(`[data-${key}="${button.dataset[key]}"]`)?.focus({preventScroll:true});
   };
   root.onchange = e => {
-    if (e.target.tagName !== "SELECT") return;
+    if (!e.target.matches("[data-history-month]")) return;
     month = e.target.value;
+    focusDay = "";
     render();
-    root.querySelector("select").focus({preventScroll:true});
+    root.querySelector("[data-history-month]").focus({preventScroll:true});
   };
   render();
 }

@@ -1,5 +1,5 @@
 import { createReports } from "./reports.js?v=1";
-import { renderStudentHistory, showHistory } from "./student-history.js?v=2";
+import { renderStudentHistory, showHistory } from "./student-history.js?v=3";
 import { createRecitationView } from "./recitation.js?v=reports-1";
 import { monthlyAyahCounts } from "./ayahs.js?v=plain-1";
 
